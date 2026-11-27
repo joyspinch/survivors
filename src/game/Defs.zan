@@ -1,0 +1,263 @@
+using System;
+using System.Collections.Generic;
+
+namespace Svv;
+
+// ---- 法器 ----
+// 行为类型：同一行为由数据参数区分出不同法器，进化/合成形态复用行为代码。
+public class Beh {
+    public const int Shot = 0;     // 直线飞射，朝最近敌人
+    public const int Homing = 1;   // 追踪
+    public const int Orbit = 2;    // 环绕
+    public const int Aura = 3;     // 护体光环
+    public const int Strike = 4;   // 落雷（可连锁）
+    public const int Zone = 5;     // 地面持续伤害区
+    public const int Wave = 6;     // 扩散声波
+    public const int Arc = 7;      // 近身扇形横扫
+    public const int Fall = 8;     // 延迟砸落大范围
+    public const int Boom = 9;     // 回旋
+    public const int Spiral = 10;  // 螺旋连发
+    public const int Nova = 11;    // 扇形散射
+}
+
+// 特性位
+public class WF {
+    public const int Slow = 1;       // 命中减速
+    public const int Chain = 2;      // 连锁跳跃
+    public const int Explode = 4;    // 命中爆炸
+    public const int Lifesteal = 8;  // 吸血
+    public const int Permanent = 16; // 环绕常驻
+    public const int Pull = 32;      // 吸附敌人
+    public const int Burn = 64;      // 留下火焰区
+    public const int Home = 128;     // 弹体追踪
+}
+
+public class WDef {
+    public int id;
+    public string name;
+    public string desc;
+    public int beh;
+    public int elem;       // 0金 1木 2水 3火 4土
+    public int color;
+    public double dmg;
+    public double cd;
+    public int count;
+    public double speed;
+    public double area;
+    public int pierce;
+    public double dur;
+    public double knock;
+    public int flags;
+    public int maxLv;
+    public double dmgLv;
+    public int evoTo = -1;      // 基础法器 → 进化形态 id
+    public int evoPassive = -1; // 进化所需心法
+    public int evoFrom = -1;    // 进化形态 ← 基础法器 id
+    public int fuseA = -1;      // 合成形态的两件原料
+    public int fuseB = -1;
+    public bool IsBase() { return this.evoFrom < 0 && this.fuseA < 0; }
+    public bool IsEvo() { return this.evoFrom >= 0; }
+    public bool IsFusion() { return this.fuseA >= 0; }
+}
+
+public class PDef {
+    public int id;
+    public string name;
+    public string desc;
+    public int maxLv;
+}
+
+public class EDef {
+    public int id;
+    public string name;
+    public double hp;
+    public double speed;
+    public double r;
+    public double dmg;
+    public int xp;
+    public double kbRes;   // 击退抗性 0..1
+    public int ai;
+    public int color;
+}
+
+public class CDef {
+    public int id;
+    public string name;
+    public string title;
+    public string desc;
+    public int startW;
+    public double hp;
+    public double speedMul;
+    public double mightMul;
+    public double cdMul;
+    public double areaMul;
+    public int armor;
+    public int cost;     // 0 = 默认解锁
+    public int color;
+}
+
+public class Defs {
+    public static List<WDef> W;
+    public static List<PDef> P;
+    public static List<EDef> E;
+    public static List<CDef> C;
+    public static int BaseCount;   // 前 BaseCount 个为基础法器
+    public static string[] ElemName = new string[] { "金", "木", "水", "火", "土" };
+    public static int[] ElemColor = new int[] { 0xFFE8C56A, 0xFF6FBF73, 0xFF6FB6E8, 0xFFE86A4A, 0xFFB58A5A };
+
+    // 心法 id
+    public const int PMight = 0;   // 剑意：伤害
+    public const int PHaste = 1;   // 灵息：冷却
+    public const int PVigor = 2;   // 厚土：生命上限
+    public const int PArea = 3;    // 广域：范围
+    public const int PAmount = 4;  // 分光：数量
+    public const int PSpeed = 5;   // 疾行：移速
+    public const int PRegen = 6;   // 回春：回血
+    public const int PMagnet = 7;  // 聚灵：拾取范围
+    public const int PArmor = 8;   // 金钟：护甲
+    public const int PLuck = 9;    // 机缘：幸运/经验
+
+    // 敌人 ai
+    public const int AiChase = 0;
+    public const int AiBat = 1;
+    public const int AiHop = 2;
+    public const int AiRanged = 3;
+    public const int AiSplit = 4;
+    public const int AiDash = 5;
+    public const int AiTank = 6;
+    public const int AiTree = 7;
+    public const int AiBoss = 8;
+
+    public const int EWisp = 0;
+    public const int EImp = 1;
+    public const int EBat = 2;
+    public const int EHop = 3;
+    public const int EPaper = 4;
+    public const int EFox = 5;
+    public const int ESpider = 6;
+    public const int ESkel = 7;
+    public const int EGolem = 8;
+    public const int ETree = 9;
+    public const int EBoss = 10;
+
+    static WDef Wp(int beh, int elem, string name, string desc, int color, double dmg, double cd, int count,
+                   double speed, double area, int pierce, double dur, double knock, int flags, double dmgLv) {
+        WDef d = new WDef();
+        d.id = Defs.W.Count;
+        d.beh = beh; d.elem = elem; d.name = name; d.desc = desc; d.color = color;
+        d.dmg = dmg; d.cd = cd; d.count = count; d.speed = speed; d.area = area; d.pierce = pierce;
+        d.dur = dur; d.knock = knock; d.flags = flags; d.dmgLv = dmgLv; d.maxLv = 8;
+        Defs.W.Add(d);
+        return d;
+    }
+
+    static void Evo(WDef from, int passive, WDef to) {
+        from.evoTo = to.id;
+        from.evoPassive = passive;
+        to.evoFrom = from.id;
+        to.maxLv = 1;
+    }
+    static void Fuse(WDef a, WDef b, WDef to) {
+        to.fuseA = a.id;
+        to.fuseB = b.id;
+        to.maxLv = 1;
+    }
+
+    public static void Init() {
+        if (Defs.W != null) { return; }
+        Defs.W = new List<WDef>();
+        // ---------- 12 件基础法器 ----------
+        //                beh          elem name        desc                                   color        dmg   cd   cnt spd   area pierce dur  knock flags dmgLv
+        WDef sword  = Defs.Wp(Beh.Shot,   0, "青锋飞剑", "向最近的妖物飞射，可穿透",            0xFFBFE3F0, 12, 0.90, 1, 520, 9,  1, 1.4, 60, 0, 0.30);
+        WDef thun   = Defs.Wp(Beh.Strike, 3, "掌心雷符", "随机召雷劈落附近的妖物",              0xFFB59CFF, 18, 1.90, 2, 0,   34, 0, 0,   20, 0, 0.30);
+        WDef aura   = Defs.Wp(Beh.Aura,   4, "护体罡气", "周身罡气，持续伤害近身之敌",          0xFFE8C56A, 4,  0.40, 1, 0,   72, 0, 0,   12, 0, 0.25);
+        WDef crow   = Defs.Wp(Beh.Homing, 3, "火鸦符",   "放出追踪敌人的火鸦",                  0xFFFF8A4A, 13, 1.50, 2, 300, 10, 0, 3.0, 30, 0, 0.30);
+        WDef ice    = Defs.Wp(Beh.Nova,   2, "玄冰魄",   "向前方散射冰棱，命中减速",            0xFF9FE0FF, 8,  1.40, 3, 420, 8,  0, 1.0, 40, WF.Slow, 0.30);
+        WDef jade   = Defs.Wp(Beh.Orbit,  4, "环佩灵玉", "灵玉环绕周身，碰撞伤敌",              0xFF7FE0B0, 9,  4.0,  2, 3.2, 92, 0, 3.0, 80, 0, 0.25);
+        WDef whisk  = Defs.Wp(Beh.Arc,    1, "白玉拂尘", "向面朝方向横扫一片",                  0xFFF4F0E0, 16, 1.15, 1, 0,   120,0, 0.18,90, 0, 0.30);
+        WDef vine   = Defs.Wp(Beh.Zone,   1, "青藤种",   "在敌群中种下荆棘，持续缠伤",          0xFF5FBF5F, 6,  2.40, 1, 0,   58, 0, 3.0, 0,  WF.Slow, 0.30);
+        WDef bell   = Defs.Wp(Beh.Wave,   2, "回音铜钟", "钟声化作扩散声波，震退妖物",          0xFFD9B26A, 10, 3.00, 1, 330, 230,0, 0.7, 160,0, 0.30);
+        WDef seal   = Defs.Wp(Beh.Fall,   0, "天罡印",   "大印从天而降，砸击敌群",              0xFFE0A040, 40, 3.60, 1, 0,   82, 0, 0.55,140,0, 0.30);
+        WDef coin   = Defs.Wp(Beh.Boom,   0, "铜钱镖",   "掷出回旋铜钱，往返两次伤敌",          0xFFF0C860, 10, 1.60, 1, 380, 12, 99,1.5, 40, 0, 0.30);
+        WDef wind   = Defs.Wp(Beh.Spiral, 1, "风刃诀",   "旋转放出风刃，覆盖四面八方",          0xFFB8F0D8, 7,  2.20, 6, 300, 9,  1, 1.4, 30, 0, 0.30);
+        Defs.BaseCount = Defs.W.Count;
+
+        // ---------- 10 种进化 ----------
+        Defs.Evo(sword, Defs.PMight,  Defs.Wp(Beh.Shot,   0, "万剑诀",   "剑雨不绝、追魂索敌、无尽穿透",        0xFFE0F6FF, 22, 0.42, 4, 640, 11, 99, 1.6, 70, WF.Home, 0));
+        Defs.Evo(thun,  Defs.PHaste,  Defs.Wp(Beh.Strike, 3, "九霄雷劫", "天雷连锁跳跃，一劈六连",              0xFFD8C8FF, 34, 0.95, 3, 0,   48, 6, 0,   40, WF.Chain, 0));
+        Defs.Evo(aura,  Defs.PVigor,  Defs.Wp(Beh.Aura,   4, "金刚不坏", "罡气大盛，减速近敌并以杀养身",        0xFFFFE08A, 12, 0.30, 1, 0,   130,0, 0,   30, WF.Slow | WF.Lifesteal, 0));
+        Defs.Evo(crow,  Defs.PArea,   Defs.Wp(Beh.Homing, 3, "金乌焚天", "金乌扑敌即爆，烈焰燎原",              0xFFFFC040, 30, 0.90, 4, 360, 14, 0, 3.0, 60, WF.Explode | WF.Burn, 0));
+        Defs.Evo(ice,   Defs.PAmount, Defs.Wp(Beh.Nova,   2, "玄冥寒狱", "环身冰暴，冻结一切",                  0xFFD0F4FF, 16, 0.80, 16,460, 10, 2, 1.1, 50, WF.Slow, 0));
+        Defs.Evo(jade,  Defs.PSpeed,  Defs.Wp(Beh.Orbit,  4, "周天星斗", "七星常驻环绕，永不停歇",              0xFFB0FFD8, 20, 1.0,  7, 4.2, 130,0, 1.0, 120,WF.Permanent, 0));
+        Defs.Evo(whisk, Defs.PRegen,  Defs.Wp(Beh.Arc,    1, "太虚拂尘", "前后双扫，伤敌回血",                  0xFFFFFFFF, 36, 0.80, 2, 0,   170,0, 0.2, 120,WF.Lifesteal, 0));
+        Defs.Evo(vine,  Defs.PMagnet, Defs.Wp(Beh.Zone,   1, "万木囚笼", "荆棘牢笼，吸附并绞杀敌群",            0xFF8FFF6F, 14, 1.60, 2, 0,   96, 0, 4.0, 0,  WF.Slow | WF.Pull, 0));
+        Defs.Evo(bell,  Defs.PArmor,  Defs.Wp(Beh.Wave,   2, "晨钟暮鼓", "连环钟鸣，三重声浪",                  0xFFFFD890, 24, 1.60, 3, 380, 300,0, 0.8, 220,0, 0));
+        Defs.Evo(seal,  Defs.PLuck,   Defs.Wp(Beh.Fall,   0, "翻天印",   "巨印连砸，地动山摇",                  0xFFFFC060, 90, 1.80, 3, 0,   130,0, 0.5, 200,0, 0));
+        // ---------- 3 种符咒合成（两件法器合一，腾出法器格） ----------
+        Defs.Fuse(thun, wind, Defs.Wp(Beh.Spiral, 3, "风雷引", "风雷相生：雷刃螺旋飞旋、穿透不绝",      0xFFC8B0FF, 26, 0.90, 10, 360, 12, 99, 1.6, 40, WF.Slow, 0));
+        Defs.Fuse(crow, coin, Defs.Wp(Beh.Boom,   3, "赤金轮", "火铜合炼：烈焰金轮回旋，所过留火",      0xFFFFA040, 34, 1.10, 3, 420, 18, 99, 1.8, 60, WF.Burn, 0));
+        Defs.Fuse(ice,  vine, Defs.Wp(Beh.Zone,   2, "霜藤结界", "冰木相济：寒藤结界冻住一切",          0xFFA0F0E0, 18, 1.40, 3, 0,   110,0, 4.5, 0,  WF.Slow | WF.Pull, 0));
+
+        // ---------- 心法（被动） ----------
+        Defs.P = new List<PDef>();
+        Defs.Pa("剑意", "伤害 +10%");
+        Defs.Pa("灵息", "冷却 -7%");
+        Defs.Pa("厚土", "生命上限 +20");
+        Defs.Pa("广域", "范围 +10%");
+        Defs.Pa("分光", "法器数量 +1（2/4 级）");
+        Defs.Pa("疾行", "移速 +8%");
+        Defs.Pa("回春", "每秒回复 +0.3");
+        Defs.Pa("聚灵", "拾取范围 +25%");
+        Defs.Pa("金钟", "护甲 +1");
+        Defs.Pa("机缘", "幸运 +10%、经验 +6%");
+
+        // ---------- 妖物 ----------
+        Defs.E = new List<EDef>();
+        //       name     hp   spd  r   dmg xp kb   ai             color
+        Defs.En("游魂",   5,   72,  9,  4,  1, 0.0, Defs.AiChase,  0xFFA8C8E8);
+        Defs.En("小鬼",   10,  56,  11, 6,  1, 0.0, Defs.AiChase,  0xFFD86050);
+        Defs.En("蝠妖",   9,   108, 9,  5,  1, 0.0, Defs.AiBat,    0xFF8060A0);
+        Defs.En("跳尸",   40,  40,  13, 9,  2, 0.3, Defs.AiHop,    0xFF70A080);
+        Defs.En("纸人",   18,  62,  11, 7,  1, 0.0, Defs.AiChase,  0xFFF0E8D8);
+        Defs.En("狐火",   26,  46,  11, 5,  2, 0.0, Defs.AiRanged, 0xFF50A8FF);
+        Defs.En("毒蛛",   32,  66,  12, 8,  2, 0.1, Defs.AiSplit,  0xFF6A8A30);
+        Defs.En("骷髅将", 75,  50,  13, 12, 3, 0.3, Defs.AiDash,   0xFFDCD8C8);
+        Defs.En("石傀",   240, 30,  22, 20, 6, 0.8, Defs.AiTank,   0xFF8A8078);
+        Defs.En("树妖",   380, 22,  24, 16, 8, 0.9, Defs.AiTree,   0xFF4A7A3A);
+        Defs.En("赤面山魈", 32000, 64, 46, 30, 0, 1.0, Defs.AiBoss, 0xFFC03030);
+
+        // ---------- 角色 ----------
+        Defs.C = new List<CDef>();
+        Defs.Ch("云澈", "剑修", "起手青锋飞剑；伤害 +10%",            0, 100, 1.00, 1.10, 1.00, 1.00, 0, 0,   0xFF8EC8F0);
+        Defs.Ch("青棠", "符修", "起手掌心雷符；冷却 -10%，生命 80",   1, 80,  1.05, 1.00, 0.90, 1.00, 0, 0,   0xFFC89CFF);
+        Defs.Ch("石敢", "体修", "起手护体罡气；生命 140，护甲 +1，移速 -8%", 2, 140, 0.92, 1.00, 1.00, 1.00, 1, 0, 0xFFE8C56A);
+        Defs.Ch("赤霄", "丹修", "起手火鸦符；范围 +15%（需 300 灵石解锁）", 3, 100, 1.00, 1.00, 1.00, 1.15, 0, 300, 0xFFFF8A4A);
+    }
+
+    static void Pa(string name, string desc) {
+        PDef p = new PDef();
+        p.id = Defs.P.Count; p.name = name; p.desc = desc; p.maxLv = 5;
+        Defs.P.Add(p);
+    }
+    static void En(string name, double hp, double spd, double r, double dmg, int xp, double kb, int ai, int color) {
+        EDef e = new EDef();
+        e.id = Defs.E.Count; e.name = name; e.hp = hp; e.speed = spd; e.r = r; e.dmg = dmg; e.xp = xp; e.kbRes = kb; e.ai = ai; e.color = color;
+        Defs.E.Add(e);
+    }
+    static void Ch(string name, string title, string desc, int w, double hp, double spd, double might, double cd, double area, int armor, int cost, int color) {
+        CDef c = new CDef();
+        c.id = Defs.C.Count; c.name = name; c.title = title; c.desc = desc; c.startW = w; c.hp = hp;
+        c.speedMul = spd; c.mightMul = might; c.cdMul = cd; c.areaMul = area; c.armor = armor; c.cost = cost; c.color = color;
+        Defs.C.Add(c);
+    }
+
+    // 哪件进化/合成以某基础法器为原料
+    public static int FusionOf(int a, int b) {
+        for (int i = 0; i < Defs.W.Count; i = i + 1) {
+            WDef d = Defs.W[i];
+            if (!d.IsFusion()) { continue; }
+            if ((d.fuseA == a && d.fuseB == b) || (d.fuseA == b && d.fuseB == a)) { return d.id; }
+        }
+        return -1;
+    }
+}

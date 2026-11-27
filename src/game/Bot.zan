@@ -1,0 +1,124 @@
+using System;
+using System.Collections.Generic;
+
+namespace Svv;
+
+// 自动挂机 AI：采样 16 个方向，按"前瞻位置的危险度 − 拾取收益 + 惯性"打分选路；
+// 升级按启发式优先级挑选。仿真、窗口版挂机演示、冒烟测试共用。
+public class Bot {
+    public double thinkT;
+    public double dirX;
+    public double dirY;
+    public double skill = 1.0;    // <1 反应更迟钝（模拟手残玩家）
+    Rng rng;
+
+    public Bot(int seed) { this.rng = new Rng(seed * 31 + 7); }
+
+    public void Drive(World w, double dt) {
+        this.thinkT -= dt;
+        if (this.thinkT <= 0) {
+            this.thinkT = 0.08 / this.skill;
+            this.Think(w);
+        }
+        w.moveX = this.dirX;
+        w.moveY = this.dirY;
+    }
+
+    void Think(World w) {
+        double look = 64;
+        double best = -1e18;
+        double bx = 0;
+        double by = 0;
+        int n = w.Query(w.px, w.py, 300);
+        // 拷出：后续不再调用 Query
+        int[] near = new int[n];
+        for (int k = 0; k < n; k++) { near[k] = w.scratch[k]; }
+        double hpRatio = w.hp / w.maxHp;
+        for (int s = -1; s < 16; s++) {
+            double dx = 0;
+            double dy = 0;
+            if (s >= 0) { double a = M.TAU * s / 16; dx = Math.Cos(a); dy = Math.Sin(a); }
+            double fx = w.px + dx * look;
+            double fy = w.py + dy * look;
+            double danger = 0;
+            for (int k = 0; k < n; k++) {
+                int i = near[k];
+                double ox = w.ex[i] - fx;
+                double oy = w.ey[i] - fy;
+                double d = Math.Sqrt(ox * ox + oy * oy) - w.er[i] - w.pr;
+                double R = 75;
+                if (d < R) {
+                    double t = R - (d < 0 ? 0 : d);
+                    danger += t * t * (w.edmg[i] / 8.0) * (d < 0 ? 3 : 1);
+                }
+            }
+            // 妖弹：取现在与 0.3s 后两点，离路径越近越危险
+            for (int k = 0; k < w.bn; k++) {
+                for (int h = 0; h < 2; h++) {
+                    double ox = w.bx[k] + w.bvx[k] * 0.3 * h - (h == 0 ? w.px + dx * 20 : fx);
+                    double oy = w.by[k] + w.bvy[k] * 0.3 * h - (h == 0 ? w.py + dy * 20 : fy);
+                    double d2 = ox * ox + oy * oy;
+                    if (d2 < 60 * 60) { double t = 60 - Math.Sqrt(d2); danger += t * t * 6; }
+                }
+            }
+            double reward = 0;
+            for (int k = 0; k < w.dn; k++) {
+                double ox = w.dx[k] - fx;
+                double oy = w.dy[k] - fy;
+                double d2 = ox * ox + oy * oy;
+                if (d2 > 420 * 420) { continue; }
+                double val = w.dval[k];
+                int kind = w.dkind[k];
+                if (kind == World.DHeal) { val = hpRatio < 0.7 ? 400 : 5; }
+                else if (kind == World.DChest) { val = 300; }
+                else if (kind == World.DMagnet) { val = 200; }
+                else if (kind == World.DStone) { val = 20; }
+                reward += val / (Math.Sqrt(d2) + 60);
+            }
+            double score = reward * 2500 - danger * (1.4 - hpRatio * 0.6);
+            score += (dx * this.dirX + dy * this.dirY) * 40;      // 惯性
+            if (s < 0) { score -= 30; }                           // 站桩略减分
+            score += this.rng.Between(0, 8);
+            if (score > best) { best = score; bx = dx; by = dy; }
+        }
+        this.dirX = bx;
+        this.dirY = by;
+    }
+
+    public int PickChoice(World w) {
+        int best = 0;
+        double bs = -1e9;
+        for (int i = 0; i < w.choices.Count; i++) {
+            Choice c = w.choices[i];
+            double s = 0;
+            if (c.kind == Choice.Evolve) { s = 100; }
+            else if (c.kind == Choice.Fuse) { s = 90; }
+            else if (c.kind == Choice.UpWeapon) { s = 50 + w.weapons[c.slot].lv * 2; }
+            else if (c.kind == Choice.NewWeapon) { s = w.weapons.Count < 4 ? 56 : 34; }
+            else if (c.kind == Choice.Passive) {
+                s = 26;
+                if (c.id == Defs.PMight || c.id == Defs.PHaste || c.id == Defs.PAmount || c.id == Defs.PArea) { s = 40; }
+                if (c.id == Defs.PVigor && w.hp < w.maxHp * 0.5) { s = 45; }
+                for (int k = 0; k < w.weapons.Count; k++) {
+                    WDef d = w.weapons[k].Def();
+                    if (d.IsBase() && d.evoPassive == c.id) { s = 52; }
+                }
+            }
+            else if (c.kind == Choice.Heal) { s = 5; }
+            else { s = 4; }
+            s += this.rng.Between(0, 6);
+            if (s > bs) { bs = s; best = i; }
+        }
+        return best;
+    }
+
+    // 处理所有待升级/宝箱（仿真用：瞬间完成）
+    public void ResolvePending(World w) {
+        while (w.pendingChests > 0) { w.pendingChests--; w.OpenChest(); }
+        while (w.pendingLevels > 0) {
+            w.pendingLevels--;
+            w.RollChoices();
+            w.ApplyChoice(w.choices[this.PickChoice(w)]);
+        }
+    }
+}

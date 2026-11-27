@@ -1,0 +1,150 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+
+namespace Svv;
+
+// 局外成长：灵石（货币）、天赋、五行灵根、角色解锁、战绩。纯文本 key=value 存档。
+public class Meta {
+    public int stones;
+    public int runs;
+    public int wins;
+    public double bestTime;
+    public int bestKills;
+    public int totalKills;
+    public int[] talent;
+    public int[] root;       // 五行灵根等级
+    public bool[] unlocked;  // 角色
+    public string path;
+
+    public static string[] TName = new string[] { "体魄", "锐金", "迅风", "聚灵", "悟性", "气运", "灵息", "回生", "刷新", "护体" };
+    public static string[] TDesc = new string[] { "生命上限 +10", "伤害 +5%", "移速 +4%", "拾取范围 +15%", "经验 +5%", "幸运 +10%", "冷却 -3%", "死后原地复活一次", "升级时可刷新选项 +1 次", "护甲 +1" };
+    public static int[] TMax = new int[] { 5, 5, 3, 3, 5, 3, 3, 1, 3, 3 };
+    public static int[] TBase = new int[] { 20, 30, 25, 15, 25, 20, 40, 300, 60, 50 };
+    public const int RootMax = 10;
+
+    public Meta() {
+        this.talent = new int[10];
+        this.root = new int[5];
+        this.unlocked = new bool[4];
+        this.unlocked[0] = true; this.unlocked[1] = true; this.unlocked[2] = true;
+    }
+
+    public int TalentCost(int i) {
+        int lv = this.talent[i];
+        if (lv >= Meta.TMax[i]) { return -1; }
+        return (int)(Meta.TBase[i] * Math.Pow(lv + 1, 1.5));
+    }
+    public int RootCost(int e) {
+        int lv = this.root[e];
+        if (lv >= Meta.RootMax) { return -1; }
+        return 25 + lv * lv * 12 + lv * 20;
+    }
+    public bool BuyTalent(int i) {
+        int c = this.TalentCost(i);
+        if (c < 0 || this.stones < c) { return false; }
+        this.stones = this.stones - c;
+        this.talent[i] = this.talent[i] + 1;
+        return true;
+    }
+    public bool BuyRoot(int e) {
+        int c = this.RootCost(e);
+        if (c < 0 || this.stones < c) { return false; }
+        this.stones = this.stones - c;
+        this.root[e] = this.root[e] + 1;
+        return true;
+    }
+    public bool Unlock(int ch) {
+        int c = Defs.C[ch].cost;
+        if (this.unlocked[ch] || this.stones < c) { return false; }
+        this.stones = this.stones - c;
+        this.unlocked[ch] = true;
+        return true;
+    }
+
+    public static string DefaultPath() {
+        string dir = Environment.GetEnvironmentVariable("SVV_SAVE_DIR");
+        if (dir == null || dir == "") {
+            string ad = Environment.GetEnvironmentVariable("APPDATA");
+            if (ad != null && ad != "") { dir = Path.Combine(ad, "yaochao"); }
+            else {
+                string home = Environment.GetEnvironmentVariable("HOME");
+                if (home == null || home == "") { home = Path.GetTempPath(); }
+                dir = Path.Combine(home, ".yaochao");
+            }
+        }
+        if (!Directory.Exists(dir)) { Directory.CreateDirectory(dir); }
+        return Path.Combine(dir, "profile.txt");
+    }
+
+    public static Meta Load(string path) {
+        Meta m = new Meta();
+        m.path = path;
+        if (path == null || !File.Exists(path)) { return m; }
+        string text = File.ReadAllText(path);
+        List<string> lines = text.Split('\n');
+        for (int i = 0; i < lines.Count; i = i + 1) {
+            string ln = lines[i].Trim();
+            int eq = ln.IndexOf("=");
+            if (eq <= 0) { continue; }
+            string k = ln.Substring(0, eq);
+            string v = ln.Substring(eq + 1);
+            if (k == "stones") { m.stones = Convert.ToInt32(v); }
+            else if (k == "runs") { m.runs = Convert.ToInt32(v); }
+            else if (k == "wins") { m.wins = Convert.ToInt32(v); }
+            else if (k == "bestTime") { m.bestTime = Convert.ToDouble(v); }
+            else if (k == "bestKills") { m.bestKills = Convert.ToInt32(v); }
+            else if (k == "totalKills") { m.totalKills = Convert.ToInt32(v); }
+            else if (k == "talent") { Meta.ParseInts(v, m.talent); }
+            else if (k == "root") { Meta.ParseInts(v, m.root); }
+            else if (k == "unlocked") {
+                int[] u = new int[4];
+                Meta.ParseInts(v, u);
+                for (int j = 0; j < 4; j = j + 1) { m.unlocked[j] = u[j] != 0 || j < 3; }
+            }
+        }
+        return m;
+    }
+
+    static void ParseInts(string v, int[] dst) {
+        List<string> parts = v.Split(',');
+        for (int i = 0; i < parts.Count && i < dst.Length; i = i + 1) {
+            string p = parts[i].Trim();
+            if (p != "") { dst[i] = Convert.ToInt32(p); }
+        }
+    }
+    static string JoinInts(int[] a) {
+        string s = "";
+        for (int i = 0; i < a.Length; i = i + 1) { if (i > 0) { s = s + ","; } s = s + Convert.ToString(a[i]); }
+        return s;
+    }
+
+    public string Serialize() {
+        int[] u = new int[4];
+        for (int j = 0; j < 4; j = j + 1) { u[j] = this.unlocked[j] ? 1 : 0; }
+        return "stones=" + Convert.ToString(this.stones) + "\n"
+            + "runs=" + Convert.ToString(this.runs) + "\n"
+            + "wins=" + Convert.ToString(this.wins) + "\n"
+            + "bestTime=" + Convert.ToString((int)this.bestTime) + "\n"
+            + "bestKills=" + Convert.ToString(this.bestKills) + "\n"
+            + "totalKills=" + Convert.ToString(this.totalKills) + "\n"
+            + "talent=" + Meta.JoinInts(this.talent) + "\n"
+            + "root=" + Meta.JoinInts(this.root) + "\n"
+            + "unlocked=" + Meta.JoinInts(u) + "\n";
+    }
+
+    public void Save() {
+        if (this.path == null || this.path == "") { return; }
+        File.WriteAllText(this.path, this.Serialize());
+    }
+
+    // 一局结束：结算灵石与战绩
+    public void Record(double time, int kills, int stonesGained, bool won) {
+        this.runs = this.runs + 1;
+        if (won) { this.wins = this.wins + 1; }
+        if (time > this.bestTime) { this.bestTime = time; }
+        if (kills > this.bestKills) { this.bestKills = kills; }
+        this.totalKills = this.totalKills + kills;
+        this.stones = this.stones + stonesGained;
+    }
+}

@@ -1,0 +1,623 @@
+using System;
+using System.Collections.Generic;
+
+namespace Svv;
+
+// 法器行为、弹体、地面区域、砸落、声波，以及特效池（粒子/飘字/闪电线/横扫弧）。
+public partial class World {
+    // ---- 地面区域（青藤/燃火）----
+    public const int ZCap = 160;
+    public int zn;
+    public double[] zx; public double[] zy; public double[] zr; public double[] zlife; public double[] zmax; public double[] zdmg; public double[] ztick;
+    public int[] zwid; public int[] zflags;
+    // ---- 砸落（天罡印）----
+    public const int FCap = 64;
+    public int fn;
+    public double[] fx0; public double[] fy0; public double[] fr; public double[] fdelay; public double[] fdmg; public double[] fknock; public int[] fwid; public double[] fshow;
+    // ---- 声波 ----
+    public const int WCap = 48;
+    public int wn;
+    public double[] wx; public double[] wy; public double[] wrad; public double[] wmax; public double[] wspd; public double[] wdmg; public double[] wknock; public int[] wid0; public int[] wwid;
+    int waveSerial = 1;
+    // ---- 闪电线 / 横扫弧（纯视觉）----
+    public const int LCap = 256;
+    public int ln;
+    public double[] lx0; public double[] ly0; public double[] lx1; public double[] ly1; public double[] llife; public int[] lcol;
+    public const int ACap = 32;
+    public int an;
+    public double[] ax0; public double[] ay0; public double[] aang; public double[] arad; public double[] alife; public int[] acol;
+    // ---- 飘字 ----
+    public const int NCap = 220;
+    public int nn;
+    public double[] nx0; public double[] ny0; public double[] nval; public double[] nlife;
+
+    void InitFxPools() {
+        int n = World.ZCap;
+        this.zx = new double[n]; this.zy = new double[n]; this.zr = new double[n]; this.zlife = new double[n]; this.zmax = new double[n];
+        this.zdmg = new double[n]; this.ztick = new double[n]; this.zwid = new int[n]; this.zflags = new int[n];
+        n = World.FCap;
+        this.fx0 = new double[n]; this.fy0 = new double[n]; this.fr = new double[n]; this.fdelay = new double[n]; this.fdmg = new double[n];
+        this.fknock = new double[n]; this.fwid = new int[n]; this.fshow = new double[n];
+        n = World.WCap;
+        this.wx = new double[n]; this.wy = new double[n]; this.wrad = new double[n]; this.wmax = new double[n]; this.wspd = new double[n];
+        this.wdmg = new double[n]; this.wknock = new double[n]; this.wid0 = new int[n]; this.wwid = new int[n];
+        n = World.LCap;
+        this.lx0 = new double[n]; this.ly0 = new double[n]; this.lx1 = new double[n]; this.ly1 = new double[n]; this.llife = new double[n]; this.lcol = new int[n];
+        n = World.ACap;
+        this.ax0 = new double[n]; this.ay0 = new double[n]; this.aang = new double[n]; this.arad = new double[n]; this.alife = new double[n]; this.acol = new int[n];
+        n = World.NCap;
+        this.nx0 = new double[n]; this.ny0 = new double[n]; this.nval = new double[n]; this.nlife = new double[n];
+    }
+
+    // ================= 法器 =================
+    void StepWeapons(double dt) {
+        for (int k = 0; k < this.weapons.Count; k++) {
+            WeaponInst w = this.weapons[k];
+            WDef d = w.Def();
+            if (d.beh == Beh.Orbit) { this.StepOrbit(w, dt); continue; }
+            // 连发（声波多重、飞剑连射）
+            if (w.burst > 0) {
+                w.burstT -= dt;
+                if (w.burstT <= 0) {
+                    w.burst--;
+                    w.burstT = d.beh == Beh.Wave ? 0.28 : 0.07;
+                    this.FireOnce(w, d);
+                }
+            }
+            w.cd -= dt;
+            if (w.cd > 0) { continue; }
+            w.cd = this.WCd(w);
+            this.Fire(w, d);
+        }
+        this.StepZones(dt);
+        this.StepFalls(dt);
+        this.StepWaves(dt);
+    }
+
+    void Fire(WeaponInst w, WDef d) {
+        int b = d.beh;
+        if (b == Beh.Shot) {
+            // 连射：每发间隔 0.07s
+            w.burst = this.WCount(w) - 1;
+            w.burstT = 0.07;
+            this.FireOnce(w, d);
+        } else if (b == Beh.Wave) {
+            w.burst = this.WCount(w) - 1;
+            w.burstT = 0.28;
+            this.FireOnce(w, d);
+        } else {
+            this.FireOnce(w, d);
+        }
+    }
+
+    void FireOnce(WeaponInst w, WDef d) {
+        int b = d.beh;
+        double dmg = this.WDmg(w);
+        double area = this.WArea(w);
+        if (b == Beh.Shot) {
+            double ax = this.faceX;
+            double ay = this.faceY;
+            int t = this.Nearest(this.px, this.py, 640);
+            if (t >= 0) {
+                double ddx = this.ex[t] - this.px;
+                double ddy = this.ey[t] - this.py;
+                double l = M.Len(ddx, ddy);
+                if (l > 0.01) { ax = ddx / l; ay = ddy / l; }
+            }
+            double jit = this.rng.Between(-0.08, 0.08);
+            double ca = Math.Cos(jit); double sa = Math.Sin(jit);
+            double vx = (ax * ca - ay * sa) * d.speed;
+            double vy = (ax * sa + ay * ca) * d.speed;
+            int mot = (d.flags & WF.Home) != 0 ? 1 : 0;
+            this.AddShot(this.px, this.py, vx, vy, dmg, d.area * this.areaMul, this.WDur(w), this.WPierce(w), d.id, mot, d.knock);
+        } else if (b == Beh.Homing) {
+            int n = this.WCount(w);
+            double base0 = Math.Atan2(this.faceY, this.faceX);
+            for (int k = 0; k < n; k++) {
+                double a = base0 + (k - (n - 1) * 0.5) * 0.5 + this.rng.Between(-0.2, 0.2);
+                this.AddShot(this.px, this.py, Math.Cos(a) * d.speed * 0.6, Math.Sin(a) * d.speed * 0.6, dmg, d.area * this.areaMul, this.WDur(w), this.WPierce(w), d.id, 1, d.knock);
+            }
+        } else if (b == Beh.Nova) {
+            int n = this.WCount(w);
+            double base1 = Math.Atan2(this.faceY, this.faceX);
+            int t = this.Nearest(this.px, this.py, 520);
+            if (t >= 0) { base1 = Math.Atan2(this.ey[t] - this.py, this.ex[t] - this.px); }
+            bool full = n >= 12;
+            double spread = full ? M.TAU / n : 0.16;
+            for (int k = 0; k < n; k++) {
+                double a = full ? base1 + spread * k : base1 + (k - (n - 1) * 0.5) * spread;
+                this.AddShot(this.px, this.py, Math.Cos(a) * d.speed, Math.Sin(a) * d.speed, dmg, d.area * this.areaMul, this.WDur(w), this.WPierce(w), d.id, 0, d.knock);
+            }
+        } else if (b == Beh.Spiral) {
+            int n = this.WCount(w);
+            w.ang += 0.45;
+            for (int k = 0; k < n; k++) {
+                double a = w.ang + M.TAU * k / n;
+                this.AddShot(this.px, this.py, Math.Cos(a) * d.speed, Math.Sin(a) * d.speed, dmg, d.area * this.areaMul, this.WDur(w), this.WPierce(w), d.id, 3, d.knock);
+            }
+        } else if (b == Beh.Boom) {
+            int n = this.WCount(w);
+            double base2 = Math.Atan2(this.faceY, this.faceX);
+            int t = this.Nearest(this.px, this.py, 500);
+            if (t >= 0) { base2 = Math.Atan2(this.ey[t] - this.py, this.ex[t] - this.px); }
+            for (int k = 0; k < n; k++) {
+                double a = base2 + (k - (n - 1) * 0.5) * 0.45;
+                int s = this.AddShot(this.px, this.py, Math.Cos(a) * d.speed, Math.Sin(a) * d.speed, dmg, d.area * this.areaMul, this.WDur(w), 999, d.id, 2, d.knock);
+                if (s >= 0) { this.sT[s] = this.WDur(w) * 0.5; }
+            }
+        } else if (b == Beh.Strike) {
+            int n = this.WCount(w);
+            int chain = (d.flags & WF.Chain) != 0 ? this.WPierce(w) : 0;
+            for (int k = 0; k < n; k++) {
+                int t = this.RandomIn(this.px, this.py, 460);
+                if (t < 0) { break; }
+                double x = this.ex[t];
+                double y = this.ey[t];
+                this.Bolt(x, y - 260, x, y, d.color);
+                this.AoE(x, y, area, dmg, 0, d.id, 0);
+                double lx = x; double ly = y;
+                int lastUid = this.euid[t];
+                for (int c = 0; c < chain; c++) {
+                    int nb = this.NearestExcept(lx, ly, 190, lastUid);
+                    if (nb < 0) { break; }
+                    this.Bolt(lx, ly, this.ex[nb], this.ey[nb], d.color);
+                    lx = this.ex[nb]; ly = this.ey[nb];
+                    lastUid = this.euid[nb];
+                    this.AoE(lx, ly, area * 0.7, dmg * 0.8, 0, d.id, 0);
+                }
+            }
+            this.evZap++;
+        } else if (b == Beh.Aura) {
+            int n = this.Query(this.px, this.py, area);
+            bool slow = (d.flags & WF.Slow) != 0;
+            for (int k = 0; k < n; k++) {
+                int i = this.scratch[k];
+                double ddx = this.ex[i] - this.px;
+                double ddy = this.ey[i] - this.py;
+                double l = M.Len(ddx, ddy);
+                if (l < 0.01) { l = 0.01; }
+                if (slow) { this.eslow[i] = 0.5; }
+                this.DamageEnemy(i, dmg, ddx / l * d.knock, ddy / l * d.knock, d.id);
+            }
+        } else if (b == Beh.Zone) {
+            int n = this.WCount(w);
+            for (int k = 0; k < n; k++) {
+                double x; double y;
+                int t = this.RandomIn(this.px, this.py, 420);
+                if (t >= 0) { x = this.ex[t]; y = this.ey[t]; }
+                else { double a = this.rng.Angle(); x = this.px + Math.Cos(a) * 160; y = this.py + Math.Sin(a) * 160; }
+                this.AddZone(x, y, area, this.WDur(w), dmg, d.id, d.flags);
+            }
+        } else if (b == Beh.Wave) {
+            this.AddWave(this.px, this.py, area, d.speed, dmg, d.knock, d.id);
+        } else if (b == Beh.Arc) {
+            int n = this.WCount(w);
+            double base3 = Math.Atan2(this.faceY, this.faceX);
+            for (int k = 0; k < n; k++) {
+                double a = base3 + M.TAU * k / n;
+                this.Sweep(a, area, dmg, d.knock, d.id, d.color);
+            }
+        } else if (b == Beh.Fall) {
+            int n = this.WCount(w);
+            for (int k = 0; k < n; k++) {
+                double x; double y;
+                int t = this.RandomIn(this.px, this.py, 480);
+                if (t >= 0) { x = this.ex[t]; y = this.ey[t]; }
+                else { double a = this.rng.Angle(); x = this.px + Math.Cos(a) * 200; y = this.py + Math.Sin(a) * 200; }
+                this.AddFall(x, y, area, d.dur + k * 0.12, dmg, d.knock, d.id);
+            }
+        }
+    }
+
+    int NearestExcept(double x, double y, double r, int exceptUid) {
+        int n = this.Query(x, y, r);
+        int best = -1;
+        double bd = 1e18;
+        for (int k = 0; k < n; k++) {
+            int i = this.scratch[k];
+            if (this.euid[i] == exceptUid) { continue; }
+            double ddx = this.ex[i] - x;
+            double ddy = this.ey[i] - y;
+            double d2 = ddx * ddx + ddy * ddy;
+            if (d2 < bd) { bd = d2; best = i; }
+        }
+        return best;
+    }
+
+    // 圆形范围伤害
+    public void AoE(double x, double y, double r, double dmg, double knock, int wid, int flags) {
+        int n = this.Query(x, y, r);
+        // 拷贝一份：DamageEnemy 可能触发分裂刷怪，但不会改 scratch；仍按值取
+        for (int k = 0; k < n; k++) {
+            int i = this.scratch[k];
+            double ddx = this.ex[i] - x;
+            double ddy = this.ey[i] - y;
+            double l = M.Len(ddx, ddy);
+            if (l < 0.01) { l = 0.01; }
+            if ((flags & WF.Slow) != 0) { this.eslow[i] = 1.2; }
+            this.DamageEnemy(i, dmg, ddx / l * knock, ddy / l * knock, wid);
+        }
+    }
+
+    void Sweep(double a, double r, double dmg, double knock, int wid, int col) {
+        double ca = Math.Cos(a);
+        double sa = Math.Sin(a);
+        int n = this.Query(this.px, this.py, r);
+        for (int k = 0; k < n; k++) {
+            int i = this.scratch[k];
+            double ddx = this.ex[i] - this.px;
+            double ddy = this.ey[i] - this.py;
+            double l = M.Len(ddx, ddy);
+            if (l < 0.01) { l = 0.01; }
+            double dot = (ddx * ca + ddy * sa) / l;
+            if (dot < 0.42 && l > 26) { continue; }   // 约 ±65°
+            this.DamageEnemy(i, dmg, ddx / l * knock, ddy / l * knock, wid);
+        }
+        if (this.an < World.ACap) {
+            int s = this.an; this.an++;
+            this.ax0[s] = this.px; this.ay0[s] = this.py; this.aang[s] = a; this.arad[s] = r; this.alife[s] = 0.22; this.acol[s] = col;
+        }
+    }
+
+    // ---- 环绕 ----
+    void StepOrbit(WeaponInst w, double dt) {
+        WDef d = w.Def();
+        bool perm = (d.flags & WF.Permanent) != 0;
+        if (perm) { w.active = true; }
+        else {
+            w.t -= dt;
+            if (w.t <= 0) {
+                w.active = !w.active;
+                w.t = w.active ? this.WDur(w) : this.WCd(w);
+            }
+        }
+        w.ang += d.speed * dt;
+        if (!w.active) { return; }
+        int n = this.WCount(w);
+        double rad = this.WArea(w);
+        double hitR = 15 * this.areaMul;
+        double dmg = this.WDmg(w);
+        for (int k = 0; k < n; k++) {
+            double a = w.ang + M.TAU * k / n;
+            double ox = this.px + Math.Cos(a) * rad;
+            double oy = this.py + Math.Sin(a) * rad;
+            int m = this.Query(ox, oy, hitR);
+            for (int q = 0; q < m; q++) {
+                int i = this.scratch[q];
+                if (this.ehitOrb[i] > this.time) { continue; }
+                this.ehitOrb[i] = this.time + 0.45;
+                this.DamageEnemy(i, dmg, Math.Cos(a) * d.knock, Math.Sin(a) * d.knock, d.id);
+            }
+        }
+    }
+
+    // ---- 弹体 ----
+    // mot: 0 直线 1 追踪 2 回旋 3 螺旋(微弯)
+    public int AddShot(double x, double y, double vx, double vy, double dmg, double r, double life, int pierce, int wid, int mot, double knock) {
+        if (this.sn >= World.SCap) { return -1; }
+        int s = this.sn;
+        this.sn++;
+        this.sx[s] = x; this.sy[s] = y; this.svx[s] = vx; this.svy[s] = vy; this.sdmg[s] = dmg; this.sr[s] = r;
+        this.slife[s] = life; this.sage[s] = 0; this.spierce[s] = pierce; this.swid[s] = wid; this.smot[s] = mot; this.slast[s] = 0;
+        double sp = M.Len(vx, vy);
+        this.sspd[s] = sp;
+        this.sdx[s] = sp > 0 ? vx / sp : 1; this.sdy[s] = sp > 0 ? vy / sp : 0;
+        this.sT[s] = 0; this.sknock[s] = knock; this.sburn[s] = 0; this.starget[s] = -1;
+        return s;
+    }
+
+    void StepShots(double dt) {
+        int s = 0;
+        while (s < this.sn) {
+            int mot = this.smot[s];
+            this.sage[s] += dt;
+            if (mot == 1) {
+                // 追踪：每 0.15s 重新锁定
+                this.sT[s] -= dt;
+                if (this.sT[s] <= 0) {
+                    this.sT[s] = 0.15;
+                    this.starget[s] = this.Nearest(this.sx[s], this.sy[s], 520);
+                }
+                int t = this.starget[s];
+                double spd = Defs.W[this.swid[s]].speed;
+                if (t >= 0 && t < this.en && !this.edead[t]) {
+                    double ddx = this.ex[t] - this.sx[s];
+                    double ddy = this.ey[t] - this.sy[s];
+                    double l = M.Len(ddx, ddy);
+                    if (l > 0.01) {
+                        double turn = 7.0 * dt;
+                        this.svx[s] += (ddx / l * spd - this.svx[s]) * turn;
+                        this.svy[s] += (ddy / l * spd - this.svy[s]) * turn;
+                    }
+                }
+                double cs = M.Len(this.svx[s], this.svy[s]);
+                if (cs < spd * 0.95 && cs > 0.01) { this.svx[s] *= 1.04; this.svy[s] *= 1.04; }
+            } else if (mot == 2) {
+                // 回旋：沿发射方向先减速再反向
+                double T = this.sT[s];
+                double v = this.sspd[s] * (1 - this.sage[s] / T);
+                this.svx[s] = this.sdx[s] * v;
+                this.svy[s] = this.sdy[s] * v;
+                if (this.sage[s] >= T && this.sage[s] - dt < T) { this.slast[s] = 0; }
+            } else if (mot == 3) {
+                // 螺旋：速度向量缓慢旋转
+                double rot = 1.6 * dt;
+                double c = Math.Cos(rot); double sn0 = Math.Sin(rot);
+                double vx = this.svx[s]; double vy = this.svy[s];
+                this.svx[s] = vx * c - vy * sn0;
+                this.svy[s] = vx * sn0 + vy * c;
+            }
+            this.sx[s] += this.svx[s] * dt;
+            this.sy[s] += this.svy[s] * dt;
+            this.slife[s] -= dt;
+            int wid = this.swid[s];
+            int flags = Defs.W[wid].flags;
+            if ((flags & WF.Burn) != 0) {
+                this.sburn[s] -= dt;
+                if (this.sburn[s] <= 0) {
+                    this.sburn[s] = 0.3;
+                    this.AddZone(this.sx[s], this.sy[s], 30 * this.areaMul, 1.4, this.sdmg[s] * 0.25, wid, 0);
+                }
+            }
+            // 命中
+            bool dead = this.slife[s] <= 0;
+            bool explode = false;
+            if (!dead) {
+                int n = this.Query(this.sx[s], this.sy[s], this.sr[s]);
+                for (int k = 0; k < n && !dead; k++) {
+                    int i = this.scratch[k];
+                    if (this.euid[i] == this.slast[s]) { continue; }
+                    this.slast[s] = this.euid[i];
+                    double kl = this.sspd[s] > 0 ? this.sknock[s] / Math.Max(1, M.Len(this.svx[s], this.svy[s])) : 0;
+                    if ((flags & WF.Slow) != 0) { this.eslow[i] = 1.0; }
+                    this.DamageEnemy(i, this.sdmg[s], this.svx[s] * kl, this.svy[s] * kl, wid);
+                    if ((flags & WF.Explode) != 0) { explode = true; }
+                    this.spierce[s]--;
+                    if (this.spierce[s] < 0) { dead = true; }
+                }
+                // 爆炸放在遍历之后：AoE 会复用 scratch
+                if (explode) {
+                    this.AoE(this.sx[s], this.sy[s], 56 * this.areaMul, this.sdmg[s] * 0.6, 120, wid, 0);
+                    if (this.fx) { this.Burst(this.sx[s], this.sy[s], 10, 1, 160, 0.4); this.Ring(this.sx[s], this.sy[s], 56 * this.areaMul, 0xFFFFB040); }
+                }
+            }
+            if (dead) {
+                int last = this.sn - 1;
+                if (s != last) { this.MoveShot(last, s); }
+                this.sn--;
+                continue;
+            }
+            s++;
+        }
+    }
+
+    void MoveShot(int a, int b) {
+        this.sx[b] = this.sx[a]; this.sy[b] = this.sy[a]; this.svx[b] = this.svx[a]; this.svy[b] = this.svy[a];
+        this.sdmg[b] = this.sdmg[a]; this.sr[b] = this.sr[a]; this.slife[b] = this.slife[a]; this.sage[b] = this.sage[a];
+        this.spierce[b] = this.spierce[a]; this.swid[b] = this.swid[a]; this.smot[b] = this.smot[a]; this.slast[b] = this.slast[a];
+        this.sdx[b] = this.sdx[a]; this.sdy[b] = this.sdy[a]; this.sspd[b] = this.sspd[a]; this.sT[b] = this.sT[a];
+        this.sknock[b] = this.sknock[a]; this.sburn[b] = this.sburn[a]; this.starget[b] = this.starget[a];
+    }
+
+    // ---- 区域 ----
+    public void AddZone(double x, double y, double r, double life, double dmg, int wid, int flags) {
+        if (this.zn >= World.ZCap) { return; }
+        int z = this.zn; this.zn++;
+        this.zx[z] = x; this.zy[z] = y; this.zr[z] = r; this.zlife[z] = life; this.zmax[z] = life; this.zdmg[z] = dmg;
+        this.ztick[z] = 0; this.zwid[z] = wid; this.zflags[z] = flags;
+    }
+    void StepZones(double dt) {
+        int z = 0;
+        while (z < this.zn) {
+            this.zlife[z] -= dt;
+            this.ztick[z] -= dt;
+            bool pull = (this.zflags[z] & WF.Pull) != 0;
+            if (this.ztick[z] <= 0 || pull) {
+                bool tick = this.ztick[z] <= 0;
+                if (tick) { this.ztick[z] = 0.45; }
+                int n = this.Query(this.zx[z], this.zy[z], this.zr[z]);
+                for (int k = 0; k < n; k++) {
+                    int i = this.scratch[k];
+                    if (pull && this.etype[i] != Defs.EBoss) {
+                        double ddx = this.zx[z] - this.ex[i];
+                        double ddy = this.zy[z] - this.ey[i];
+                        this.ex[i] += ddx * 1.8 * dt;
+                        this.ey[i] += ddy * 1.8 * dt;
+                    }
+                    if (tick) {
+                        if ((this.zflags[z] & WF.Slow) != 0) { this.eslow[i] = 0.6; }
+                        this.DamageEnemy(i, this.zdmg[z], 0, 0, this.zwid[z]);
+                    }
+                }
+            }
+            if (this.zlife[z] <= 0) {
+                int last = this.zn - 1;
+                this.zx[z] = this.zx[last]; this.zy[z] = this.zy[last]; this.zr[z] = this.zr[last]; this.zlife[z] = this.zlife[last];
+                this.zmax[z] = this.zmax[last]; this.zdmg[z] = this.zdmg[last]; this.ztick[z] = this.ztick[last]; this.zwid[z] = this.zwid[last];
+                this.zflags[z] = this.zflags[last];
+                this.zn--;
+                continue;
+            }
+            z++;
+        }
+    }
+
+    // ---- 砸落 ----
+    void AddFall(double x, double y, double r, double delay, double dmg, double knock, int wid) {
+        if (this.fn >= World.FCap) { return; }
+        int f = this.fn; this.fn++;
+        this.fx0[f] = x; this.fy0[f] = y; this.fr[f] = r; this.fdelay[f] = delay; this.fdmg[f] = dmg; this.fknock[f] = knock; this.fwid[f] = wid; this.fshow[f] = 0;
+    }
+    void StepFalls(double dt) {
+        int f = 0;
+        while (f < this.fn) {
+            if (this.fdelay[f] > 0) {
+                this.fdelay[f] -= dt;
+                if (this.fdelay[f] <= 0) {
+                    this.AoE(this.fx0[f], this.fy0[f], this.fr[f], this.fdmg[f], this.fknock[f], this.fwid[f], 0);
+                    this.fshow[f] = 0.35;
+                    this.evBoom++;
+                    this.shake = Math.Max(this.shake, 0.25);
+                    if (this.fx) { this.InkSplash(this.fx0[f], this.fy0[f], this.fr[f]); }
+                }
+            } else {
+                this.fshow[f] -= dt;
+                if (this.fshow[f] <= 0) {
+                    int last = this.fn - 1;
+                    this.fx0[f] = this.fx0[last]; this.fy0[f] = this.fy0[last]; this.fr[f] = this.fr[last]; this.fdelay[f] = this.fdelay[last];
+                    this.fdmg[f] = this.fdmg[last]; this.fknock[f] = this.fknock[last]; this.fwid[f] = this.fwid[last]; this.fshow[f] = this.fshow[last];
+                    this.fn--;
+                    continue;
+                }
+            }
+            f++;
+        }
+    }
+
+    // ---- 声波 ----
+    void AddWave(double x, double y, double maxR, double spd, double dmg, double knock, int wid) {
+        if (this.wn >= World.WCap) { return; }
+        int k = this.wn; this.wn++;
+        this.wx[k] = x; this.wy[k] = y; this.wrad[k] = 8; this.wmax[k] = maxR; this.wspd[k] = spd; this.wdmg[k] = dmg;
+        this.wknock[k] = knock; this.wid0[k] = this.waveSerial; this.waveSerial++; this.wwid[k] = wid;
+    }
+    void StepWaves(double dt) {
+        int k = 0;
+        while (k < this.wn) {
+            // 声波跟随施法者
+            this.wx[k] = this.px; this.wy[k] = this.py;
+            double r0 = this.wrad[k];
+            this.wrad[k] += this.wspd[k] * dt;
+            double r1 = this.wrad[k];
+            int n = this.Query(this.wx[k], this.wy[k], r1);
+            for (int q = 0; q < n; q++) {
+                int i = this.scratch[q];
+                if (this.ewave[i] == this.wid0[k]) { continue; }
+                double ddx = this.ex[i] - this.wx[k];
+                double ddy = this.ey[i] - this.wy[k];
+                double l = M.Len(ddx, ddy);
+                if (l + this.er[i] < r0 - 30) { continue; }
+                this.ewave[i] = this.wid0[k];
+                if (l < 0.01) { l = 0.01; }
+                this.DamageEnemy(i, this.wdmg[k], ddx / l * this.wknock[k], ddy / l * this.wknock[k], this.wwid[k]);
+            }
+            if (this.wrad[k] >= this.wmax[k]) {
+                int last = this.wn - 1;
+                this.wx[k] = this.wx[last]; this.wy[k] = this.wy[last]; this.wrad[k] = this.wrad[last]; this.wmax[k] = this.wmax[last];
+                this.wspd[k] = this.wspd[last]; this.wdmg[k] = this.wdmg[last]; this.wknock[k] = this.wknock[last]; this.wid0[k] = this.wid0[last];
+                this.wwid[k] = this.wwid[last];
+                this.wn--;
+                continue;
+            }
+            k++;
+        }
+    }
+
+    // ================= 特效 =================
+    // 粒子 kind：0 墨点 1 火星 2 金 3 冰 4 雷 5 青 6 白 7 血 8 墨晕(大)
+    public void Particle(double x, double y, double vx, double vy, double life, double size, int kind, double drag) {
+        if (!this.fx || this.pn >= World.PCap) { return; }
+        int p = this.pn; this.pn++;
+        this.qx[p] = x; this.qy[p] = y; this.qvx[p] = vx; this.qvy[p] = vy; this.qlife[p] = life; this.qmax[p] = life;
+        this.qsize[p] = size; this.qkind[p] = kind; this.qdrag[p] = drag;
+    }
+    public void Burst(double x, double y, int n, int kind, double spd, double life) {
+        for (int k = 0; k < n; k++) {
+            double a = this.rng.Angle();
+            double v = spd * this.rng.Between(0.3, 1.0);
+            this.Particle(x, y, Math.Cos(a) * v, Math.Sin(a) * v, life * this.rng.Between(0.6, 1.0), this.rng.Between(0.6, 1.2), kind, 3.5);
+        }
+    }
+    void DeathFx(double x, double y, int col, double r) {
+        int n = r > 20 ? 14 : 6;
+        for (int k = 0; k < n; k++) {
+            double a = this.rng.Angle();
+            double v = this.rng.Between(30, 140);
+            this.Particle(x, y, Math.Cos(a) * v, Math.Sin(a) * v, this.rng.Between(0.35, 0.7), this.rng.Between(0.6, 1.3) * r / 11, 0, 4);
+        }
+        this.Particle(x, y, 0, 0, 0.6, r / 9, 8, 0);
+    }
+    void InkSplash(double x, double y, double r) {
+        this.Particle(x, y, 0, 0, 0.7, r / 16, 8, 0);
+        for (int k = 0; k < 18; k++) {
+            double a = this.rng.Angle();
+            double v = this.rng.Between(100, 320);
+            this.Particle(x + Math.Cos(a) * r * 0.3, y + Math.Sin(a) * r * 0.3, Math.Cos(a) * v, Math.Sin(a) * v, this.rng.Between(0.3, 0.6), this.rng.Between(0.8, 1.6), 0, 5);
+        }
+        this.Burst(x, y, 10, 2, 240, 0.4);
+    }
+    public void Bolt(double x0, double y0, double x1, double y1, int col) {
+        if (!this.fx || this.ln >= World.LCap) { return; }
+        int l = this.ln; this.ln++;
+        this.lx0[l] = x0; this.ly0[l] = y0; this.lx1[l] = x1; this.ly1[l] = y1; this.llife[l] = 0.22; this.lcol[l] = col;
+        this.Burst(x1, y1, 6, 4, 150, 0.3);
+    }
+    void Ring(double x, double y, double r, int col) {
+        if (this.an < World.ACap) {
+            int s = this.an; this.an++;
+            this.ax0[s] = x; this.ay0[s] = y; this.aang[s] = -99; this.arad[s] = r; this.alife[s] = 0.25; this.acol[s] = col;
+        }
+    }
+    void DmgNum(double x, double y, double v) {
+        if (this.nn >= World.NCap) { return; }
+        int k = this.nn; this.nn++;
+        this.nx0[k] = x + this.rng.Between(-6, 6); this.ny0[k] = y; this.nval[k] = v; this.nlife[k] = 0.55;
+    }
+
+    void StepFx(double dt) {
+        int p = 0;
+        while (p < this.pn) {
+            this.qlife[p] -= dt;
+            if (this.qlife[p] <= 0) {
+                int last = this.pn - 1;
+                this.qx[p] = this.qx[last]; this.qy[p] = this.qy[last]; this.qvx[p] = this.qvx[last]; this.qvy[p] = this.qvy[last];
+                this.qlife[p] = this.qlife[last]; this.qmax[p] = this.qmax[last]; this.qsize[p] = this.qsize[last]; this.qkind[p] = this.qkind[last];
+                this.qdrag[p] = this.qdrag[last];
+                this.pn--;
+                continue;
+            }
+            double dr = 1 - this.qdrag[p] * dt;
+            if (dr < 0) { dr = 0; }
+            this.qvx[p] *= dr; this.qvy[p] *= dr;
+            this.qx[p] += this.qvx[p] * dt;
+            this.qy[p] += this.qvy[p] * dt;
+            p++;
+        }
+        int l = 0;
+        while (l < this.ln) {
+            this.llife[l] -= dt;
+            if (this.llife[l] <= 0) {
+                int last = this.ln - 1;
+                this.lx0[l] = this.lx0[last]; this.ly0[l] = this.ly0[last]; this.lx1[l] = this.lx1[last]; this.ly1[l] = this.ly1[last];
+                this.llife[l] = this.llife[last]; this.lcol[l] = this.lcol[last];
+                this.ln--;
+                continue;
+            }
+            l++;
+        }
+        int a = 0;
+        while (a < this.an) {
+            this.alife[a] -= dt;
+            if (this.alife[a] <= 0) {
+                int last = this.an - 1;
+                this.ax0[a] = this.ax0[last]; this.ay0[a] = this.ay0[last]; this.aang[a] = this.aang[last]; this.arad[a] = this.arad[last];
+                this.alife[a] = this.alife[last]; this.acol[a] = this.acol[last];
+                this.an--;
+                continue;
+            }
+            a++;
+        }
+        int n = 0;
+        while (n < this.nn) {
+            this.nlife[n] -= dt;
+            this.ny0[n] -= 40 * dt;
+            if (this.nlife[n] <= 0) {
+                int last = this.nn - 1;
+                this.nx0[n] = this.nx0[last]; this.ny0[n] = this.ny0[last]; this.nval[n] = this.nval[last]; this.nlife[n] = this.nlife[last];
+                this.nn--;
+                continue;
+            }
+            n++;
+        }
+    }
+}

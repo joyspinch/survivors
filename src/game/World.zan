@@ -1,0 +1,668 @@
+using System;
+using System.Collections.Generic;
+
+namespace Svv;
+
+// 运行中的法器
+public class WeaponInst {
+    public int id;
+    public int lv = 1;
+    public double cd;
+    public double t;       // 通用计时（环绕持续/连发间隔）
+    public double ang;
+    public int burst;      // 剩余连发
+    public double burstT;
+    public bool active;    // 环绕是否展开
+    public WeaponInst(int id) { this.id = id; this.cd = 0.4; }
+    public WDef Def() { return Defs.W[this.id]; }
+}
+
+// 升级选项
+public class Choice {
+    public const int NewWeapon = 0;
+    public const int UpWeapon = 1;
+    public const int Passive = 2;
+    public const int Evolve = 3;
+    public const int Fuse = 4;
+    public const int Heal = 5;
+    public const int Stones = 6;
+    public int kind;
+    public int id;      // 法器/心法 def id；进化/合成为目标形态 id
+    public int slot;    // 已持有法器的槽位（升级/进化）
+    public int slot2;   // 合成的第二槽
+    public Choice(int kind, int id) { this.kind = kind; this.id = id; this.slot = -1; this.slot2 = -1; }
+}
+
+// 一局的全部状态与逻辑。纯逻辑、无界面依赖：窗口版、无头仿真与基准测试共用这一份。
+// 实体按"数组结构"（SoA）存放，热路径零分配；碰撞走以玩家为中心的均匀网格。
+public partial class World {
+    public const int ECap = 6000;
+    public const int SCap = 4000;
+    public const int BCap = 2000;
+    public const int DCap = 3000;
+    public const int PCap = 20000;
+    public const double FixedDt = 1.0 / 60.0;
+
+    public Rng rng;
+    public bool fx = true;          // 关闭时不产生粒子/飘字（仿真提速）
+    public double time;
+    public bool over;
+    public bool won;
+    public bool paused;
+    public int charId;
+    public Meta meta;
+
+    // ---- 玩家 ----
+    public double px;
+    public double py;
+    public double pr = 12;
+    public double hp;
+    public double maxHp;
+    public double invuln;
+    public double faceX = 1;
+    public double faceY;
+    public double moveX;
+    public double moveY;
+    public int level = 1;
+    public double xp;
+    public double xpNext;
+    public int pendingLevels;
+    public int kills;
+    public int stonesRun;
+    public int revives;
+    public int rerolls;
+    public double hurtFlash;
+    public double shake;
+    public bool moving;
+
+    // ---- 属性（心法 + 角色 + 天赋 + 灵根）----
+    public double might;
+    public double cdMul;
+    public double areaMul;
+    public int amount;
+    public double speed;
+    public double regen;
+    public double magnet;
+    public double armor;
+    public double luck;
+    public double xpMul;
+    public double[] elemMul;
+
+    public List<WeaponInst> weapons;
+    public int[] plv;           // 心法等级
+    public int passiveCount;
+    public bool[] everHad;      // 本局出现过（已合成掉的原料不再出现）
+
+    // ---- 敌人 ----
+    public int en;
+    public double[] ex; public double[] ey;
+    public double[] ekx; public double[] eky;    // 击退速度
+    public double[] ehp; public double[] emax;
+    public int[] etype; public double[] er; public double[] espd; public double[] edmg;
+    public double[] eflash; public double[] eslow;
+    public int[] euid; public int[] ewave;
+    public double[] ehitOrb; public double[] ehitAura; public double[] ehitZone;
+    public bool[] eelite; public bool[] edead;
+    public double[] et; public int[] estate; public double[] eax; public double[] eay;
+    public double[] eanim;
+    public int nextUid = 1;
+    public int bossIdx = -1;
+    public bool bossSpawned;
+    public bool bossDead;
+    public double bossHp;
+    public double bossMax;
+
+    // ---- 玩家弹体 ----
+    public int sn;
+    public double[] sx; public double[] sy; public double[] svx; public double[] svy;
+    public double[] sdmg; public double[] sr; public double[] slife; public double[] sage;
+    public int[] spierce; public int[] swid; public int[] smot; public int[] slast;
+    public double[] sdx; public double[] sdy; public double[] sspd; public double[] sT; public double[] sknock;
+    public double[] sburn; public int[] starget;
+
+    // ---- 妖物弹 ----
+    public int bn;
+    public double[] bx; public double[] by; public double[] bvx; public double[] bvy; public double[] blife; public double[] bdmg; public double[] br;
+
+    // ---- 掉落 ----
+    public const int DGem = 0;
+    public const int DStone = 1;
+    public const int DHeal = 2;
+    public const int DMagnet = 3;
+    public const int DChest = 4;
+    public int dn;
+    public double[] dx; public double[] dy; public double[] dval; public int[] dkind; public bool[] dpull;
+
+    // ---- 粒子 ----
+    public int pn;
+    public double[] qx; public double[] qy; public double[] qvx; public double[] qvy;
+    public double[] qlife; public double[] qmax; public double[] qsize; public int[] qkind; public double[] qdrag;
+
+    // ---- 网格 ----
+    public const double Cell = 64;
+    public const int GW = 48;
+    public int[] ghead;
+    public int[] gnext;
+    public double gox;
+    public double goy;
+    public int[] scratch;
+
+    // ---- 统计 / 事件 ----
+    public double[] dmgBy;          // 按法器 def id 累计伤害
+    public double[] dmgTimeline;    // 每 30 秒一格
+    public double dmgTotal;
+    public int evHit; public int evKill; public int evPick; public int evHurt; public int evBoom; public int evLevel; public int evChest; public int evZap;
+    public string banner = "";
+    public double bannerT;
+    public List<Choice> choices;
+    public double minHpSeen;
+
+    public World(int charId, Meta meta, int seed) {
+        Defs.Init();
+        this.rng = new Rng(seed);
+        this.charId = charId;
+        this.meta = meta != null ? meta : new Meta();
+        this.AllocPools();
+        this.weapons = new List<WeaponInst>();
+        this.plv = new int[Defs.P.Count];
+        this.everHad = new bool[Defs.W.Count];
+        this.dmgBy = new double[Defs.W.Count];
+        this.dmgTimeline = new double[80];
+        this.elemMul = new double[5];
+        this.choices = new List<Choice>();
+        this.RecalcStats();
+        this.hp = this.maxHp;
+        this.minHpSeen = this.hp;
+        this.xpNext = this.XpFor(1);
+        this.revives = this.meta.talent[7];
+        this.rerolls = this.meta.talent[8];
+        this.AddWeapon(Defs.C[charId].startW);
+        this.InitSpawner();
+        this.BuildGrid();
+    }
+
+    void AllocPools() {
+        int n = World.ECap;
+        this.ex = new double[n]; this.ey = new double[n]; this.ekx = new double[n]; this.eky = new double[n];
+        this.ehp = new double[n]; this.emax = new double[n]; this.etype = new int[n]; this.er = new double[n];
+        this.espd = new double[n]; this.edmg = new double[n]; this.eflash = new double[n]; this.eslow = new double[n];
+        this.euid = new int[n]; this.ewave = new int[n]; this.ehitOrb = new double[n]; this.ehitAura = new double[n];
+        this.ehitZone = new double[n]; this.eelite = new bool[n]; this.edead = new bool[n]; this.et = new double[n];
+        this.estate = new int[n]; this.eax = new double[n]; this.eay = new double[n]; this.eanim = new double[n];
+        this.gnext = new int[n];
+        this.scratch = new int[n];
+        n = World.SCap;
+        this.sx = new double[n]; this.sy = new double[n]; this.svx = new double[n]; this.svy = new double[n];
+        this.sdmg = new double[n]; this.sr = new double[n]; this.slife = new double[n]; this.sage = new double[n];
+        this.spierce = new int[n]; this.swid = new int[n]; this.smot = new int[n]; this.slast = new int[n];
+        this.sdx = new double[n]; this.sdy = new double[n]; this.sspd = new double[n]; this.sT = new double[n];
+        this.sknock = new double[n]; this.sburn = new double[n]; this.starget = new int[n];
+        n = World.BCap;
+        this.bx = new double[n]; this.by = new double[n]; this.bvx = new double[n]; this.bvy = new double[n];
+        this.blife = new double[n]; this.bdmg = new double[n]; this.br = new double[n];
+        n = World.DCap;
+        this.dx = new double[n]; this.dy = new double[n]; this.dval = new double[n]; this.dkind = new int[n]; this.dpull = new bool[n];
+        n = World.PCap;
+        this.qx = new double[n]; this.qy = new double[n]; this.qvx = new double[n]; this.qvy = new double[n];
+        this.qlife = new double[n]; this.qmax = new double[n]; this.qsize = new double[n]; this.qkind = new int[n]; this.qdrag = new double[n];
+        this.ghead = new int[World.GW * World.GW];
+        this.InitFxPools();
+    }
+
+    public double XpFor(int lv) {
+        double v = 5 + lv * 10;
+        if (lv > 20) { v += (lv - 20) * 13; }
+        if (lv > 40) { v += (lv - 40) * 20; }
+        return v;
+    }
+
+    // ---- 属性汇总 ----
+    public void RecalcStats() {
+        CDef c = Defs.C[this.charId];
+        int[] t = this.meta.talent;
+        double oldMax = this.maxHp;
+        this.might = c.mightMul * (1 + 0.10 * this.plv[Defs.PMight] + 0.05 * t[1]);
+        this.cdMul = c.cdMul * (1 - 0.07 * this.plv[Defs.PHaste]) * (1 - 0.03 * t[6]);
+        this.areaMul = c.areaMul * (1 + 0.10 * this.plv[Defs.PArea]);
+        this.amount = (this.plv[Defs.PAmount] >= 2 ? 1 : 0) + (this.plv[Defs.PAmount] >= 4 ? 1 : 0);
+        this.speed = 150 * c.speedMul * (1 + 0.08 * this.plv[Defs.PSpeed] + 0.04 * t[2]);
+        this.regen = 0.3 * this.plv[Defs.PRegen];
+        this.magnet = 70 * (1 + 0.25 * this.plv[Defs.PMagnet] + 0.15 * t[3]);
+        this.armor = c.armor + this.plv[Defs.PArmor] + t[9];
+        this.luck = 1 + 0.10 * this.plv[Defs.PLuck] + 0.10 * t[5];
+        this.xpMul = 1 + 0.06 * this.plv[Defs.PLuck] + 0.05 * t[4];
+        this.maxHp = c.hp + 20 * this.plv[Defs.PVigor] + 10 * t[0];
+        for (int e = 0; e < 5; e++) { this.elemMul[e] = 1 + 0.04 * this.meta.root[e]; }
+        if (oldMax > 0 && this.maxHp > oldMax) { this.hp += this.maxHp - oldMax; }
+    }
+
+    // ---- 法器有效数值 ----
+    public double WDmg(WeaponInst w) {
+        WDef d = w.Def();
+        return d.dmg * (1 + d.dmgLv * (w.lv - 1)) * this.might * this.elemMul[d.elem];
+    }
+    public int WCount(WeaponInst w) {
+        WDef d = w.Def();
+        int n = d.count;
+        if (d.maxLv > 1) {
+            if (w.lv >= 3) { n++; }
+            if (w.lv >= 6) { n++; }
+        }
+        if (d.beh != Beh.Aura) { n += this.amount; }
+        return n;
+    }
+    public double WArea(WeaponInst w) {
+        WDef d = w.Def();
+        return d.area * (1 + 0.08 * (w.lv - 1)) * this.areaMul;
+    }
+    public double WCd(WeaponInst w) {
+        WDef d = w.Def();
+        double v = d.cd * (1 - 0.04 * (w.lv - 1)) * this.cdMul;
+        return v < 0.08 ? 0.08 : v;
+    }
+    public int WPierce(WeaponInst w) {
+        WDef d = w.Def();
+        return d.pierce + (w.lv >= 5 ? 1 : 0);
+    }
+    public double WDur(WeaponInst w) {
+        WDef d = w.Def();
+        return d.dur * (1 + 0.05 * (w.lv - 1));
+    }
+
+    public void AddWeapon(int id) {
+        WeaponInst w = new WeaponInst(id);
+        this.weapons.Add(w);
+        this.everHad[id] = true;
+    }
+    public int WeaponSlot(int id) {
+        for (int i = 0; i < this.weapons.Count; i++) { if (this.weapons[i].id == id) { return i; } }
+        return -1;
+    }
+
+    // ================= 主步进 =================
+    public void Step(double dt) {
+        if (this.over || this.paused) { return; }
+        this.time += dt;
+        this.evHit = 0;
+        int bucket = (int)(this.time / 30.0);
+        if (bucket >= this.dmgTimeline.Length) { bucket = this.dmgTimeline.Length - 1; }
+        this.curBucket = bucket;
+
+        this.StepPlayer(dt);
+        this.StepSpawner(dt);
+        this.StepEnemies(dt);
+        this.StepWeapons(dt);
+        this.StepShots(dt);
+        this.StepEnemyShots(dt);
+        this.StepContact(dt);
+        this.StepDrops(dt);
+        this.StepFx(dt);
+        this.CompactEnemies();
+        this.BuildGrid();   // 帧末重建：步进之间（机器人/渲染查询）网格始终有效
+        if (this.bannerT > 0) { this.bannerT -= dt; }
+        if (this.shake > 0) { this.shake -= dt * 2.5; if (this.shake < 0) { this.shake = 0; } }
+        if (this.hp < this.minHpSeen) { this.minHpSeen = this.hp; }
+    }
+    public int curBucket;
+
+    public void Banner(string s) { this.banner = s; this.bannerT = 3.0; }
+
+    void StepPlayer(double dt) {
+        double mx = this.moveX;
+        double my = this.moveY;
+        double l = M.Len(mx, my);
+        this.moving = l > 0.01;
+        if (l > 1) { mx /= l; my /= l; }
+        if (this.moving) { this.faceX = mx / (l > 1 ? 1 : l); this.faceY = my / (l > 1 ? 1 : l); double fl = M.Len(this.faceX, this.faceY); this.faceX /= fl; this.faceY /= fl; }
+        this.px += mx * this.speed * dt;
+        this.py += my * this.speed * dt;
+        if (this.invuln > 0) { this.invuln -= dt; }
+        if (this.hurtFlash > 0) { this.hurtFlash -= dt; }
+        if (this.regen > 0 && this.hp < this.maxHp) { this.hp = Math.Min(this.maxHp, this.hp + this.regen * dt); }
+    }
+
+    public double[] hurtBy = new double[12];   // 按妖物种类统计受伤，[11] = 妖弹
+    public void HurtPlayer(double dmg, int src) {
+        if (this.invuln > 0 || this.over) { return; }
+        double d = dmg - this.armor;
+        if (d < 1) { d = 1; }
+        this.hurtBy[src] += d;
+        this.hp -= d;
+        this.invuln = 0.45;
+        this.hurtFlash = 0.25;
+        this.evHurt++;
+        this.shake = Math.Max(this.shake, 0.35);
+        if (this.hp <= 0) {
+            if (this.revives > 0) {
+                this.revives--;
+                this.hp = this.maxHp * 0.5;
+                this.invuln = 2.5;
+                this.Banner("回生 · 原地复苏");
+                this.ClearAround(260);
+            } else {
+                this.hp = 0;
+                this.over = true;
+                this.won = false;
+            }
+        }
+    }
+
+    // 复活/清场：击退周身敌人
+    void ClearAround(double r) {
+        for (int i = 0; i < this.en; i++) {
+            double ddx = this.ex[i] - this.px;
+            double ddy = this.ey[i] - this.py;
+            double d = M.Len(ddx, ddy);
+            if (d < r && d > 0.01) {
+                double k = 700 * (1 - Defs.E[this.etype[i]].kbRes);
+                this.ekx[i] += ddx / d * k;
+                this.eky[i] += ddy / d * k;
+            }
+        }
+        for (int i = 0; i < this.bn; i++) { this.blife[i] = 0; }
+    }
+
+    // ================= 网格 =================
+    void BuildGrid() {
+        int cells = World.GW * World.GW;
+        for (int c = 0; c < cells; c++) { this.ghead[c] = -1; }
+        this.gox = this.px - World.GW * World.Cell * 0.5;
+        this.goy = this.py - World.GW * World.Cell * 0.5;
+        this.gridValid = true;
+        for (int i = 0; i < this.en; i++) {
+            int c = this.CellOf(this.ex[i], this.ey[i]);
+            this.gnext[i] = this.ghead[c];
+            this.ghead[c] = i;
+        }
+    }
+    public int CellOf(double x, double y) {
+        int cx = (int)((x - this.gox) / World.Cell);
+        int cy = (int)((y - this.goy) / World.Cell);
+        if (cx < 0) { cx = 0; } else if (cx >= World.GW) { cx = World.GW - 1; }
+        if (cy < 0) { cy = 0; } else if (cy >= World.GW) { cy = World.GW - 1; }
+        return cy * World.GW + cx;
+    }
+
+    // 收集圆内敌人到 scratch，返回个数
+    public int Query(double x, double y, double r) {
+        int n = 0;
+        int cx0 = (int)((x - r - this.gox) / World.Cell);
+        int cy0 = (int)((y - r - this.goy) / World.Cell);
+        int cx1 = (int)((x + r - this.gox) / World.Cell);
+        int cy1 = (int)((y + r - this.goy) / World.Cell);
+        if (cx0 < 0) { cx0 = 0; } if (cy0 < 0) { cy0 = 0; }
+        if (cx1 >= World.GW) { cx1 = World.GW - 1; } if (cy1 >= World.GW) { cy1 = World.GW - 1; }
+        if (cx0 > cx1 || cy0 > cy1) { return 0; }
+        for (int cy = cy0; cy <= cy1; cy++) {
+            for (int cx = cx0; cx <= cx1; cx++) {
+                int i = this.ghead[cy * World.GW + cx];
+                while (i >= 0) {
+                    if (!this.edead[i]) {
+                        double ddx = this.ex[i] - x;
+                        double ddy = this.ey[i] - y;
+                        double rr = r + this.er[i];
+                        if (ddx * ddx + ddy * ddy <= rr * rr) {
+                            this.scratch[n] = i;
+                            n++;
+                        }
+                    }
+                    i = this.gnext[i];
+                }
+            }
+        }
+        return n;
+    }
+
+    // 最近的活敌（maxR 内），无则 -1
+    public int Nearest(double x, double y, double maxR) {
+        int best = -1;
+        double bd = maxR * maxR;
+        int ring = (int)(maxR / World.Cell) + 1;
+        int ccx = (int)((x - this.gox) / World.Cell);
+        int ccy = (int)((y - this.goy) / World.Cell);
+        for (int rad = 0; rad <= ring; rad++) {
+            for (int cy = ccy - rad; cy <= ccy + rad; cy++) {
+                if (cy < 0 || cy >= World.GW) { continue; }
+                for (int cx = ccx - rad; cx <= ccx + rad; cx++) {
+                    if (cx < 0 || cx >= World.GW) { continue; }
+                    if (cy != ccy - rad && cy != ccy + rad && cx != ccx - rad && cx != ccx + rad) { continue; }
+                    int i = this.ghead[cy * World.GW + cx];
+                    while (i >= 0) {
+                        if (!this.edead[i]) {
+                            double ddx = this.ex[i] - x;
+                            double ddy = this.ey[i] - y;
+                            double d2 = ddx * ddx + ddy * ddy;
+                            if (d2 < bd) { bd = d2; best = i; }
+                        }
+                        i = this.gnext[i];
+                    }
+                }
+            }
+            // 已找到且下一圈不可能更近
+            if (best >= 0) {
+                double reach = rad * World.Cell;
+                if (reach * reach > bd) { break; }
+            }
+        }
+        return best;
+    }
+
+    // 随机挑一个范围内的敌人
+    public int RandomIn(double x, double y, double r) {
+        int n = this.Query(x, y, r);
+        if (n == 0) { return -1; }
+        return this.scratch[this.rng.Range(n)];
+    }
+
+    public int FindUid(int uid, int hint) {
+        if (hint >= 0 && hint < this.en && this.euid[hint] == uid) { return hint; }
+        for (int i = 0; i < this.en; i++) { if (this.euid[i] == uid) { return i; } }
+        return -1;
+    }
+
+    // ================= 伤害 =================
+    public void DamageEnemy(int i, double dmg, double kx, double ky, int wid) {
+        if (this.edead[i]) { return; }
+        // 幸运暴击
+        if (this.rng.Unit() < 0.04 * this.luck) { dmg *= 2; }
+        double real = dmg < this.ehp[i] ? dmg : this.ehp[i];
+        this.ehp[i] -= dmg;
+        this.eflash[i] = 0.12;
+        double res = Defs.E[this.etype[i]].kbRes;
+        if (this.eelite[i]) { res = 0.5 + res * 0.5; }
+        this.ekx[i] += kx * (1 - res);
+        this.eky[i] += ky * (1 - res);
+        this.dmgBy[wid] += real;
+        this.dmgTotal += real;
+        this.dmgTimeline[this.curBucket] += real;
+        this.evHit++;
+        if ((Defs.W[wid].flags & WF.Lifesteal) != 0 && this.hp < this.maxHp) { this.hp = Math.Min(this.maxHp, this.hp + 0.12); }
+        if (this.fx) { this.DmgNum(this.ex[i], this.ey[i] - this.er[i], dmg); }
+        if (this.ehp[i] <= 0) { this.Kill(i); }
+    }
+
+    void Kill(int i) {
+        this.edead[i] = true;
+        this.kills++;
+        this.evKill++;
+        int type = this.etype[i];
+        EDef d = Defs.E[type];
+        double x = this.ex[i];
+        double y = this.ey[i];
+        if (this.fx) { this.DeathFx(x, y, d.color, this.er[i]); }
+        if (type == Defs.EBoss) {
+            this.bossDead = true;
+            this.Drop(x, y, World.DChest, 3);
+            this.Drop(x + 30, y, World.DStone, 120);
+            this.evBoom++;
+            this.shake = 1.0;
+            this.won = true;
+            this.Banner("妖王伏诛 · 问道功成");
+            return;
+        }
+        double xpv = d.xp;
+        if (this.eelite[i]) {
+            xpv *= 10;
+            this.Drop(x, y, World.DChest, 1);
+            this.Drop(x + 14, y + 8, World.DStone, 5 + this.rng.Range(6));
+        }
+        this.Drop(x, y, World.DGem, xpv);
+        if (this.rng.Unit() < 0.012 * this.luck) { this.Drop(x + 8, y - 6, World.DStone, 1); }
+        if (this.rng.Unit() < 0.0035 * this.luck) { this.Drop(x - 8, y + 6, World.DHeal, 30); }
+        if (this.rng.Unit() < 0.0010 * this.luck) { this.Drop(x, y + 10, World.DMagnet, 0); }
+        if (d.ai == Defs.AiSplit) {
+            this.SpawnEnemy(Defs.EWisp, x - 8, y, false);
+            this.SpawnEnemy(Defs.EWisp, x + 8, y, false);
+        }
+    }
+
+    public bool gridValid;
+    void CompactEnemies() {
+        this.gridValid = false;
+        int i = 0;
+        while (i < this.en) {
+            if (this.edead[i]) {
+                int last = this.en - 1;
+                if (i != last) { this.MoveEnemy(last, i); }
+                this.en--;
+                if (this.bossIdx == last) { this.bossIdx = i; }
+            } else {
+                i++;
+            }
+        }
+        if (this.bossIdx >= 0 && (this.bossIdx >= this.en || this.etype[this.bossIdx] != Defs.EBoss)) {
+            this.bossIdx = -1;
+            for (int k = 0; k < this.en; k++) { if (this.etype[k] == Defs.EBoss) { this.bossIdx = k; } }
+        }
+        if (this.bossIdx >= 0) { this.bossHp = this.ehp[this.bossIdx]; this.bossMax = this.emax[this.bossIdx]; }
+    }
+
+    void MoveEnemy(int a, int b) {
+        this.ex[b] = this.ex[a]; this.ey[b] = this.ey[a]; this.ekx[b] = this.ekx[a]; this.eky[b] = this.eky[a];
+        this.ehp[b] = this.ehp[a]; this.emax[b] = this.emax[a]; this.etype[b] = this.etype[a]; this.er[b] = this.er[a];
+        this.espd[b] = this.espd[a]; this.edmg[b] = this.edmg[a]; this.eflash[b] = this.eflash[a]; this.eslow[b] = this.eslow[a];
+        this.euid[b] = this.euid[a]; this.ewave[b] = this.ewave[a]; this.ehitOrb[b] = this.ehitOrb[a]; this.ehitAura[b] = this.ehitAura[a];
+        this.ehitZone[b] = this.ehitZone[a]; this.eelite[b] = this.eelite[a]; this.edead[b] = this.edead[a]; this.et[b] = this.et[a];
+        this.estate[b] = this.estate[a]; this.eax[b] = this.eax[a]; this.eay[b] = this.eay[a]; this.eanim[b] = this.eanim[a];
+    }
+
+    // ================= 掉落 =================
+    public void Drop(double x, double y, int kind, double val) {
+        if (this.dn >= World.DCap) {
+            if (kind != World.DGem) { return; }
+            // 满了：经验并入随机一颗
+            int j = this.rng.Range(this.dn);
+            if (this.dkind[j] == World.DGem) { this.dval[j] += val; }
+            return;
+        }
+        int k = this.dn;
+        this.dn++;
+        this.dx[k] = x; this.dy[k] = y; this.dval[k] = val; this.dkind[k] = kind; this.dpull[k] = false;
+    }
+
+    void StepDrops(double dt) {
+        double mr = this.magnet;
+        double pullSpd = Math.Max(420, this.speed * 2.4);
+        int i = 0;
+        while (i < this.dn) {
+            double ddx = this.px - this.dx[i];
+            double ddy = this.py - this.dy[i];
+            double d2 = ddx * ddx + ddy * ddy;
+            int k = this.dkind[i];
+            if (!this.dpull[i] && d2 < mr * mr) { this.dpull[i] = true; }
+            if (this.dpull[i]) {
+                double d = Math.Sqrt(d2);
+                if (d > 0.01) {
+                    double step = pullSpd * dt;
+                    if (step > d) { step = d; }
+                    this.dx[i] += ddx / d * step;
+                    this.dy[i] += ddy / d * step;
+                }
+                d2 = (this.px - this.dx[i]) * (this.px - this.dx[i]) + (this.py - this.dy[i]) * (this.py - this.dy[i]);
+            }
+            if (d2 < (this.pr + 8) * (this.pr + 8)) {
+                this.Collect(k, this.dval[i]);
+                int last = this.dn - 1;
+                this.dx[i] = this.dx[last]; this.dy[i] = this.dy[last]; this.dval[i] = this.dval[last];
+                this.dkind[i] = this.dkind[last]; this.dpull[i] = this.dpull[last];
+                this.dn--;
+                continue;
+            }
+            // 远离玩家的经验石回收（防止堆满）
+            if (d2 > 2400 * 2400) {
+                int last2 = this.dn - 1;
+                this.dx[i] = this.dx[last2]; this.dy[i] = this.dy[last2]; this.dval[i] = this.dval[last2];
+                this.dkind[i] = this.dkind[last2]; this.dpull[i] = this.dpull[last2];
+                this.dn--;
+                continue;
+            }
+            i++;
+        }
+    }
+
+    void Collect(int kind, double val) {
+        this.evPick++;
+        if (kind == World.DGem) {
+            this.xp += val * this.xpMul;
+            while (this.xp >= this.xpNext) {
+                this.xp -= this.xpNext;
+                this.level++;
+                this.pendingLevels++;
+                this.evLevel++;
+                this.xpNext = this.XpFor(this.level);
+            }
+        } else if (kind == World.DStone) {
+            this.stonesRun += (int)val;
+        } else if (kind == World.DHeal) {
+            this.hp = Math.Min(this.maxHp, this.hp + val);
+        } else if (kind == World.DMagnet) {
+            for (int j = 0; j < this.dn; j++) { if (this.dkind[j] == World.DGem) { this.dpull[j] = true; } }
+        } else if (kind == World.DChest) {
+            this.pendingChests += (int)val;
+            this.evChest++;
+        }
+    }
+    public int pendingChests;
+
+    // ================= 接触伤害 =================
+    void StepContact(double dt) {
+        if (this.invuln > 0) { return; }
+        int n = this.Query(this.px, this.py, this.pr);
+        double worst = 0;
+        int src = 0;
+        for (int k = 0; k < n; k++) {
+            int i = this.scratch[k];
+            if (this.edmg[i] > worst) { worst = this.edmg[i]; src = this.etype[i]; }
+        }
+        if (worst > 0) { this.HurtPlayer(worst, src); }
+    }
+
+    void StepEnemyShots(double dt) {
+        int i = 0;
+        while (i < this.bn) {
+            this.bx[i] += this.bvx[i] * dt;
+            this.by[i] += this.bvy[i] * dt;
+            this.blife[i] -= dt;
+            double ddx = this.bx[i] - this.px;
+            double ddy = this.by[i] - this.py;
+            double rr = this.br[i] + this.pr - 3;
+            bool hit = ddx * ddx + ddy * ddy < rr * rr;
+            if (hit) { this.HurtPlayer(this.bdmg[i], 11); }
+            if (hit || this.blife[i] <= 0) {
+                int last = this.bn - 1;
+                this.bx[i] = this.bx[last]; this.by[i] = this.by[last]; this.bvx[i] = this.bvx[last]; this.bvy[i] = this.bvy[last];
+                this.blife[i] = this.blife[last]; this.bdmg[i] = this.bdmg[last]; this.br[i] = this.br[last];
+                this.bn--;
+                continue;
+            }
+            i++;
+        }
+    }
+
+    public void EnemyShot(double x, double y, double vx, double vy, double dmg, double r) {
+        if (this.bn >= World.BCap) { return; }
+        int k = this.bn;
+        this.bn++;
+        this.bx[k] = x; this.by[k] = y; this.bvx[k] = vx; this.bvy[k] = vy; this.blife[k] = 4.5; this.bdmg[k] = dmg; this.br[k] = r;
+    }
+}

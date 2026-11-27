@@ -1,0 +1,63 @@
+using System;
+using System.Collections.Generic;
+
+namespace Svv;
+
+// 可复现随机数（xorshift32）。同一种子 → 同一局（仿真可复现）。
+public class Rng {
+    public int state;
+    public Rng(int seed) {
+        this.state = seed;
+        if (this.state == 0) { this.state = 0x2545F491; }
+    }
+    public int Next() {
+        int x = this.state;
+        x = x ^ (x << 13);
+        x = x ^ ((x >> 17) & 0x7FFF);
+        x = x ^ (x << 5);
+        this.state = x;
+        return x & 0x7FFFFFFF;
+    }
+    // [0, n)
+    public int Range(int n) {
+        if (n <= 1) { return 0; }
+        return this.Next() % n;
+    }
+    public double Unit() { return (double)(this.Next() % 1000000) / 1000000.0; }
+    public double Between(double a, double b) { return a + (b - a) * this.Unit(); }
+    public double Angle() { return this.Unit() * 6.283185307179586; }
+    public bool Chance(double p) { return this.Unit() < p; }
+}
+
+public class Fmt {
+    public static string Time(double sec) {
+        int s = (int)sec;
+        if (s < 0) { s = 0; }
+        int m = s / 60;
+        int r = s - m * 60;
+        return (m < 10 ? "0" : "") + Convert.ToString(m) + ":" + (r < 10 ? "0" : "") + Convert.ToString(r);
+    }
+    public static string Num(double v) {
+        long n = (long)Math.Round(v);
+        if (n >= 1000000) { return Convert.ToString(n / 100000 / 10.0) + "M"; }
+        if (n >= 10000) { return Convert.ToString(n / 100 / 10.0) + "k"; }
+        return Convert.ToString(n);
+    }
+    public static string I(int v) { return Convert.ToString(v); }
+    public static string F1(double v) { return Convert.ToString(Math.Round(v * 10.0) / 10.0); }
+    public static string Pct(double v) { return Convert.ToString((int)Math.Round(v * 100.0)) + "%"; }
+}
+
+public class M {
+    public const double TAU = 6.283185307179586;
+    public static double Clamp(double v, double a, double b) { if (v < a) { return a; } if (v > b) { return b; } return v; }
+    public static double Len(double x, double y) { return Math.Sqrt(x * x + y * y); }
+    public static double Lerp(double a, double b, double t) { return a + (b - a) * t; }
+    // 整数哈希（场景装饰的确定性摆放）
+    public static int Hash(int x, int y, int s) {
+        int h = x * 374761393 + y * 668265263 + s * 1274126177;
+        h = (h ^ ((h >> 13) & 0x7FFFF)) * 1274126177;
+        h = h ^ ((h >> 16) & 0xFFFF);
+        return h & 0x7FFFFFFF;
+    }
+}

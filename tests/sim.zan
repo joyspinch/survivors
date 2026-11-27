@@ -1,0 +1,116 @@
+using System;
+using System.Collections.Generic;
+using Svv;
+
+// 自动挂机仿真：机器人走位 + 自动升级，无界面、固定步长 1/60s 跑完整局。
+// 统计：存活时间、胜负、等级、击杀、每分钟 DPS 曲线、各法器伤害占比、逻辑耗时。
+// 用法：build/sim [每角色局数=4] [天赋档 0无/1中/2满]
+public class Sim {
+    public static Meta MakeMeta(int tier) {
+        Meta m = new Meta();
+        if (tier <= 0) { return m; }
+        for (int i = 0; i < 10; i++) { m.talent[i] = tier == 1 ? (Meta.TMax[i] + 1) / 2 : Meta.TMax[i]; }
+        for (int e = 0; e < 5; e++) { m.root[e] = tier == 1 ? 4 : Meta.RootMax; }
+        m.talent[7] = tier == 2 ? 1 : 0;
+        return m;
+    }
+
+    public static void Main(string[] args) {
+        Defs.Init();
+        int runs = 4;
+        int tier = 0;
+        string ra = Environment.GetEnvironmentVariable("SIM_RUNS");
+        if (ra != null && ra != "") { runs = Convert.ToInt32(ra); }
+        string ta = Environment.GetEnvironmentVariable("SIM_META");
+        if (ta != null && ta != "") { tier = Convert.ToInt32(ta); }
+        bool trace = Environment.GetEnvironmentVariable("SIM_TRACE") == "1";
+        double skill = 1.0;
+        string sk = Environment.GetEnvironmentVariable("SIM_SKILL");
+        if (sk != null && sk != "") { skill = Convert.ToDouble(sk); }
+        Console.WriteLine("== 妖潮·问道 自动挂机仿真  每角色 " + Fmt.I(runs) + " 局  天赋档 " + Fmt.I(tier) + "  bot技巧 " + Fmt.F1(skill) + " ==");
+        double[] dpsSum = new double[40];
+        int[] dpsCnt = new int[40];
+        double[] wDmg = new double[64];
+        double totalLogicMs = 0;
+        long totalSteps = 0;
+        double worstStepMs = 0;
+        int peakEnemies = 0;
+        int totalWins = 0;
+        int totalRuns = 0;
+        double sumTime = 0;
+        for (int ch = 0; ch < Defs.C.Count; ch++) {
+            int wins = 0;
+            double tsum = 0;
+            string line = "";
+            for (int r = 0; r < runs; r++) {
+                Meta meta = Sim.MakeMeta(tier);
+                World w = new World(ch, meta, 1000 + r * 7919 + ch * 104729);
+                w.fx = false;
+                Bot bot = new Bot(r + ch * 100);
+                bot.skill = skill;
+                double maxT = 1260;
+                int peak = 0;
+                while (!w.over && !w.won && w.time < maxT) {
+                    bot.Drive(w, World.FixedDt);
+                    long t0 = Stopwatch.GetMicroseconds();
+                    w.Step(World.FixedDt);
+                    long t1 = Stopwatch.GetMicroseconds();
+                    double ms = (t1 - t0) / 1000.0;
+                    totalLogicMs += ms;
+                    totalSteps++;
+                    if (ms > worstStepMs) { worstStepMs = ms; }
+                    if (w.en > peak) { peak = w.en; }
+                    bot.ResolvePending(w);
+                    if (trace && totalSteps % 1800 == 0) {
+                        Console.WriteLine("    t=" + Fmt.Time(w.time) + " en=" + Fmt.I(w.en) + " sn=" + Fmt.I(w.sn) + " dn=" + Fmt.I(w.dn) + " bn=" + Fmt.I(w.bn) + " zn=" + Fmt.I(w.zn) + " hp=" + Fmt.I((int)w.hp) + " lv=" + Fmt.I(w.level) + " stepMs=" + Fmt.F1(ms) + " avgMs=" + Convert.ToString(totalLogicMs / totalSteps));
+                    }
+                }
+                if (peak > peakEnemies) { peakEnemies = peak; }
+                if (w.won) { wins++; totalWins++; }
+                totalRuns++;
+                tsum += w.time;
+                sumTime += w.time;
+                for (int m = 0; m < 40; m++) {
+                    int b0 = m * 2;
+                    if (b0 + 1 >= w.dmgTimeline.Length) { break; }
+                    if (w.time < (m + 1) * 60) { break; }
+                    dpsSum[m] += (w.dmgTimeline[b0] + w.dmgTimeline[b0 + 1]) / 60.0;
+                    dpsCnt[m]++;
+                }
+                for (int k = 0; k < Defs.W.Count; k++) { wDmg[k] += w.dmgBy[k]; }
+                string ws = "";
+                for (int k = 0; k < w.weapons.Count; k++) { ws = ws + Defs.W[w.weapons[k].id].name + Fmt.I(w.weapons[k].lv) + " "; }
+                Console.WriteLine("  " + Defs.C[ch].name + " #" + Fmt.I(r + 1) + ": " + (w.won ? "胜 " : "死 ") + Fmt.Time(w.time)
+                    + "  Lv" + Fmt.I(w.level) + "  击杀 " + Fmt.I(w.kills) + "  最低血 " + Fmt.I((int)w.minHpSeen)
+                    + "  峰值敌 " + Fmt.I(peak) + "  灵石 " + Fmt.I(w.stonesRun) + "  首领余血 " + (w.bossSpawned ? Fmt.Pct(Math.Max(0, w.bossHp) / Math.Max(1, w.bossMax)) : "-")
+                    + "  法器: " + ws);
+                string hs = "     受伤来源:";
+                for (int k = 0; k < 12; k++) { if (w.hurtBy[k] > 0) { hs = hs + " " + (k == 11 ? "妖弹" : Defs.E[k].name) + Fmt.I((int)w.hurtBy[k]); } }
+                Console.WriteLine(hs);
+            }
+            Console.WriteLine("  → " + Defs.C[ch].name + " 胜率 " + Fmt.I(wins) + "/" + Fmt.I(runs) + "  平均存活 " + Fmt.Time(tsum / runs));
+        }
+        Console.WriteLine("");
+        Console.WriteLine("每分钟 DPS 曲线（存活局平均）：");
+        for (int m = 0; m < 22; m++) {
+            if (dpsCnt[m] == 0) { continue; }
+            double v = dpsSum[m] / dpsCnt[m];
+            string bar = "";
+            int nb = (int)(v / 150);
+            for (int b = 0; b < nb && b < 60; b++) { bar = bar + "#"; }
+            Console.WriteLine("  " + (m < 9 ? "0" : "") + Fmt.I(m + 1) + "分  " + Fmt.Num(v) + "/s  (" + Fmt.I(dpsCnt[m]) + "局) " + bar);
+        }
+        Console.WriteLine("");
+        Console.WriteLine("法器总伤害占比：");
+        double all = 0;
+        for (int k = 0; k < Defs.W.Count; k++) { all += wDmg[k]; }
+        for (int k = 0; k < Defs.W.Count; k++) {
+            if (wDmg[k] <= 0) { continue; }
+            Console.WriteLine("  " + Defs.W[k].name + "  " + Fmt.Pct(wDmg[k] / all));
+        }
+        Console.WriteLine("");
+        Console.WriteLine("SUMMARY runs=" + Fmt.I(totalRuns) + " wins=" + Fmt.I(totalWins) + " avgSurvive=" + Fmt.Time(sumTime / totalRuns)
+            + " logicAvgMs=" + Convert.ToString(Math.Round(totalLogicMs / totalSteps * 1000) / 1000.0)
+            + " logicWorstMs=" + Fmt.F1(worstStepMs) + " peakEnemies=" + Fmt.I(peakEnemies));
+    }
+}

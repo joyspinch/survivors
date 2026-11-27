@@ -1,0 +1,331 @@
+using System;
+using System.Collections.Generic;
+
+namespace Svv;
+
+// 刷怪时间线与妖物 AI。
+public partial class World {
+    double spawnT;
+    double eliteT;
+    int eventIdx;
+    public double hpScale = 1;
+    public bool noSpawn;          // 基准测试/冒烟时关闭常规刷怪
+
+    // 妖物出场表：type, 出场分钟, 退场分钟, 权重
+    static int[] poolType = new int[] { 0, 1, 2, 4, 3, 5, 6, 7, 8, 9 };
+    static double[] poolFrom = new double[] { 0, 0, 1, 2, 4, 5, 7, 8, 10, 12 };
+    static double[] poolTo = new double[] { 9, 11, 99, 99, 99, 99, 99, 99, 99, 99 };
+    static double[] poolW = new double[] { 5, 4, 2, 2, 2.5, 1.2, 2, 2, 1.2, 0.8 };
+
+    // 定时事件：秒数, 种类
+    static double[] evTime = new double[] { 180, 300, 360, 540, 660, 780, 840, 900 };
+    static int[] evKind = new int[] { 0, 2, 1, 0, 1, 3, 2, 4 };
+
+    void InitSpawner() {
+        this.spawnT = 0;
+        this.eliteT = 60;
+        this.eventIdx = 0;
+    }
+
+    public double TargetAlive(double m) { return 14 + 11 * m + 1.5 * m * m; }
+    public double HpMul(double m) { return 1 + 0.10 * m + 0.018 * m * m; }
+
+    void StepSpawner(double dt) {
+        double m = this.time / 60.0;
+        this.hpScale = this.HpMul(m);
+        if (this.noSpawn) { return; }
+        // 定时事件
+        while (this.eventIdx < World.evTime.Length && this.time >= World.evTime[this.eventIdx]) {
+            this.FireEvent(World.evKind[this.eventIdx]);
+            this.eventIdx++;
+        }
+        // 精英
+        this.eliteT -= dt;
+        if (this.eliteT <= 0) {
+            this.eliteT = 60;
+            int t = this.PickType(m);
+            if (t <= Defs.EBat) { t = Defs.EHop; }
+            double a = this.rng.Angle();
+            this.SpawnEnemy(t, this.px + Math.Cos(a) * 700, this.py + Math.Sin(a) * 700, true);
+        }
+        // 常规
+        this.spawnT -= dt;
+        if (this.spawnT <= 0) {
+            this.spawnT = 0.25;
+            double target = this.TargetAlive(m);
+            if (this.bossSpawned) { target *= 0.55; }
+            int deficit = (int)(target - this.en);
+            int batch = deficit;
+            int maxBatch = 3 + (int)m;
+            if (batch > maxBatch) { batch = maxBatch; }
+            if (batch < 1 && this.en < 1500) { batch = 1; }
+            for (int k = 0; k < batch; k++) {
+                int t = this.PickType(m);
+                this.SpawnAtRing(t);
+            }
+        }
+    }
+
+    int PickType(double m) {
+        double total = 0;
+        for (int i = 0; i < World.poolType.Length; i++) {
+            if (m >= World.poolFrom[i] && m < World.poolTo[i]) { total += World.poolW[i]; }
+        }
+        double r = this.rng.Unit() * total;
+        for (int i = 0; i < World.poolType.Length; i++) {
+            if (m >= World.poolFrom[i] && m < World.poolTo[i]) {
+                r -= World.poolW[i];
+                if (r <= 0) { return World.poolType[i]; }
+            }
+        }
+        return Defs.EImp;
+    }
+
+    // 在视野外的环上刷出，略偏向玩家前进方向
+    void SpawnAtRing(int type) {
+        double a = this.rng.Angle();
+        if (this.moving && this.rng.Unit() < 0.4) {
+            a = Math.Atan2(this.faceY, this.faceX) + this.rng.Between(-0.9, 0.9);
+        }
+        double r = this.rng.Between(720, 820);
+        this.SpawnEnemy(type, this.px + Math.Cos(a) * r, this.py + Math.Sin(a) * r, false);
+    }
+
+    void FireEvent(int kind) {
+        if (kind == 0) {
+            // 纸人围城：一圈纸人向内合围
+            int n = this.time < 400 ? 30 : 48;
+            for (int k = 0; k < n; k++) {
+                double a = M.TAU * k / n;
+                this.SpawnEnemy(Defs.EPaper, this.px + Math.Cos(a) * 560, this.py + Math.Sin(a) * 560, false);
+            }
+            this.Banner("纸人围城");
+        } else if (kind == 1) {
+            // 蝠群过境：从一侧涌来
+            int n = this.time < 500 ? 60 : 100;
+            double a = this.rng.Angle();
+            for (int k = 0; k < n; k++) {
+                double off = this.rng.Between(-260, 260);
+                double cx = this.px + Math.Cos(a) * 760 - Math.Sin(a) * off;
+                double cy = this.py + Math.Sin(a) * 760 + Math.Cos(a) * off;
+                this.SpawnEnemy(Defs.EBat, cx + this.rng.Between(-60, 60), cy + this.rng.Between(-60, 60), false);
+            }
+            this.Banner("蝠群过境");
+        } else if (kind == 2) {
+            // 狐火夜行
+            for (int k = 0; k < 24; k++) { this.SpawnAtRing(Defs.EFox); }
+            this.Banner("狐火夜行");
+        } else if (kind == 3) {
+            // 石傀合围
+            for (int k = 0; k < 16; k++) {
+                double a = M.TAU * k / 16;
+                this.SpawnEnemy(Defs.EGolem, this.px + Math.Cos(a) * 620, this.py + Math.Sin(a) * 620, false);
+            }
+            this.Banner("石傀合围");
+        } else if (kind == 4) {
+            this.SpawnBoss();
+        }
+    }
+
+    public void SpawnBoss() {
+        if (this.bossSpawned) { return; }
+        this.bossSpawned = true;
+        double a = this.rng.Angle();
+        int i = this.SpawnEnemy(Defs.EBoss, this.px + Math.Cos(a) * 520, this.py + Math.Sin(a) * 520, false);
+        if (i >= 0) {
+            this.bossIdx = i;
+            this.ehp[i] = Defs.E[Defs.EBoss].hp;
+            this.emax[i] = this.ehp[i];
+            this.bossHp = this.ehp[i];
+            this.bossMax = this.ehp[i];
+        }
+        this.Banner("妖王降临 · 赤面山魈");
+        this.shake = 0.8;
+        this.evBoom++;
+    }
+
+    public int SpawnEnemy(int type, double x, double y, bool elite) {
+        if (this.en >= World.ECap) { return -1; }
+        EDef d = Defs.E[type];
+        int i = this.en;
+        this.en++;
+        this.ex[i] = x; this.ey[i] = y; this.ekx[i] = 0; this.eky[i] = 0;
+        double hp = d.hp * (type == Defs.EBoss ? 1 : this.hpScale);
+        double r = d.r;
+        double dmg = d.dmg * (1 + this.time / 600.0);
+        if (elite) { hp *= 12; r *= 1.45; dmg *= 1.5; }
+        this.ehp[i] = hp; this.emax[i] = hp; this.etype[i] = type; this.er[i] = r;
+        this.espd[i] = d.speed * this.rng.Between(0.9, 1.1) * (elite ? 1.1 : 1.0);
+        this.edmg[i] = dmg; this.eflash[i] = 0; this.eslow[i] = 0;
+        this.euid[i] = this.nextUid; this.nextUid++;
+        this.ewave[i] = 0; this.ehitOrb[i] = 0; this.ehitAura[i] = 0; this.ehitZone[i] = 0;
+        this.eelite[i] = elite; this.edead[i] = false;
+        this.et[i] = this.rng.Between(0, 3); this.estate[i] = 0; this.eax[i] = 0; this.eay[i] = 0;
+        this.eanim[i] = this.rng.Unit() * 10;
+        // 新敌人立即挂进网格（同帧可被命中）
+        if (this.gridValid) {
+            int c = this.CellOf(x, y);
+            this.gnext[i] = this.ghead[c];
+            this.ghead[c] = i;
+        }
+        return i;
+    }
+
+    // ================= 妖物 AI =================
+    void StepEnemies(double dt) {
+        double ppx = this.px;
+        double ppy = this.py;
+        for (int i = 0; i < this.en; i++) {
+            if (this.edead[i]) { continue; }
+            int type = this.etype[i];
+            int ai = Defs.E[type].ai;
+            double ddx = ppx - this.ex[i];
+            double ddy = ppy - this.ey[i];
+            double d = Math.Sqrt(ddx * ddx + ddy * ddy);
+            if (d < 0.001) { d = 0.001; }
+            double nx = ddx / d;
+            double ny = ddy / d;
+            double spd = this.espd[i];
+            if (this.eslow[i] > 0) { this.eslow[i] -= dt; spd *= 0.45; }
+            if (this.eflash[i] > 0) { this.eflash[i] -= dt; }
+            this.eanim[i] += dt;
+            this.et[i] -= dt;
+            double vx = nx * spd;
+            double vy = ny * spd;
+
+            if (ai == Defs.AiBat) {
+                double w = Math.Sin(this.eanim[i] * 5.0) * 0.9;
+                vx = (nx - ny * w) * spd;
+                vy = (ny + nx * w) * spd;
+            } else if (ai == Defs.AiHop) {
+                double h = Math.Sin(this.eanim[i] * 4.2);
+                double f = h > 0 ? h * 1.9 : 0.05;
+                vx *= f; vy *= f;
+            } else if (ai == Defs.AiRanged) {
+                if (d < 230) { vx = -vx * 0.6; vy = -vy * 0.6; }
+                else if (d < 330) { vx = -ny * spd * 0.5; vy = nx * spd * 0.5; }
+                if (this.et[i] <= 0) {
+                    this.et[i] = 2.6;
+                    if (d < 460) { this.EnemyShot(this.ex[i], this.ey[i], nx * 175, ny * 175, this.edmg[i] * 1.2, 7); }
+                }
+            } else if (ai == Defs.AiDash) {
+                if (this.estate[i] == 1) {
+                    vx = this.eax[i] * spd * 3.6; vy = this.eay[i] * spd * 3.6;
+                    if (this.et[i] <= 0) { this.estate[i] = 0; this.et[i] = 3.5; }
+                } else if (this.estate[i] == 2) {
+                    vx = 0; vy = 0;
+                    if (this.et[i] <= 0) { this.estate[i] = 1; this.et[i] = 0.55; }
+                } else if (this.et[i] <= 0 && d < 320) {
+                    this.estate[i] = 2; this.et[i] = 0.45; this.eax[i] = nx; this.eay[i] = ny;
+                }
+            } else if (ai == Defs.AiTree) {
+                if (this.et[i] <= 0) {
+                    this.et[i] = 6.5;
+                    if (d < 480 && this.bn < 260) {
+                        for (int k = 0; k < 8; k++) {
+                            double a = M.TAU * k / 8 + this.eanim[i];
+                            this.EnemyShot(this.ex[i], this.ey[i], Math.Cos(a) * 115, Math.Sin(a) * 115, this.edmg[i], 8);
+                        }
+                    }
+                }
+            } else if (ai == Defs.AiBoss) {
+                this.StepBoss(i, dt, nx, ny, d);
+                vx = this.eax[i]; vy = this.eay[i];
+            }
+
+            // 击退衰减
+            double kx = this.ekx[i];
+            double ky = this.eky[i];
+            if (kx != 0 || ky != 0) {
+                double damp = 1 - dt * 9;
+                if (damp < 0) { damp = 0; }
+                kx *= damp; ky *= damp;
+                if (kx * kx + ky * ky < 4) { kx = 0; ky = 0; }
+                this.ekx[i] = kx; this.eky[i] = ky;
+            }
+
+            // 分离：同格内最多看 6 个
+            double sepx = 0;
+            double sepy = 0;
+            int c = this.CellOf(this.ex[i], this.ey[i]);
+            int j = this.ghead[c];
+            int checked = 0;
+            double ri = this.er[i];
+            while (j >= 0 && checked < 6) {
+                if (j != i) {
+                    double ox = this.ex[i] - this.ex[j];
+                    double oy = this.ey[i] - this.ey[j];
+                    double rr = ri + this.er[j];
+                    double d2 = ox * ox + oy * oy;
+                    if (d2 < rr * rr && d2 > 0.0001) {
+                        double dd = Math.Sqrt(d2);
+                        double push = (rr - dd) / dd;
+                        sepx += ox * push;
+                        sepy += oy * push;
+                    }
+                    checked++;
+                }
+                j = this.gnext[j];
+            }
+
+            this.ex[i] += (vx + kx) * dt + sepx * 0.35;
+            this.ey[i] += (vy + ky) * dt + sepy * 0.35;
+
+            // 掉队太远：绕到玩家前方重新压上
+            if (d > 1500 && type != Defs.EBoss) {
+                double a = Math.Atan2(this.faceY, this.faceX) + this.rng.Between(-1.0, 1.0);
+                if (!this.moving) { a = this.rng.Angle(); }
+                this.ex[i] = ppx + Math.Cos(a) * 760;
+                this.ey[i] = ppy + Math.Sin(a) * 760;
+            }
+        }
+    }
+
+    // 首领：追击 → 蓄势 → 冲撞 → 追击 → 弹幕环 → 召唤
+    void StepBoss(int i, double dt, double nx, double ny, double d) {
+        double enrage = this.time > 1080 ? 1.6 : 1.0;
+        bool half = this.ehp[i] < this.emax[i] * 0.5;
+        double spd = this.espd[i] * enrage * (half ? 1.2 : 1.0);
+        int s = this.estate[i];
+        if (s == 0 || s == 3) {
+            this.eax[i] = nx * spd; this.eay[i] = ny * spd;
+            if (this.et[i] <= 0) {
+                if (s == 0) { this.estate[i] = 1; this.et[i] = 0.9; this.bossAimX = nx; this.bossAimY = ny; }
+                else { this.estate[i] = 4; this.et[i] = 0; this.bossVolley = 3; }
+            }
+        } else if (s == 1) {
+            this.eax[i] = 0; this.eay[i] = 0;
+            this.bossAimX = nx; this.bossAimY = ny;
+            if (this.et[i] <= 0) { this.estate[i] = 2; this.et[i] = 0.75; }
+        } else if (s == 2) {
+            this.eax[i] = this.bossAimX * 460 * enrage; this.eay[i] = this.bossAimY * 460 * enrage;
+            if (this.et[i] <= 0) { this.estate[i] = 3; this.et[i] = 2.0; }
+        } else if (s == 4) {
+            this.eax[i] = nx * spd * 0.3; this.eay[i] = ny * spd * 0.3;
+            if (this.et[i] <= 0) {
+                int n = half ? 28 : 20;
+                double off = this.bossVolley * 0.37;
+                for (int k = 0; k < n; k++) {
+                    double a = M.TAU * k / n + off;
+                    this.EnemyShot(this.ex[i], this.ey[i], Math.Cos(a) * 150, Math.Sin(a) * 150, 14, 9);
+                }
+                this.bossVolley--;
+                this.et[i] = 0.55;
+                if (this.bossVolley <= 0) { this.estate[i] = 5; this.et[i] = 0.6; }
+            }
+        } else if (s == 5) {
+            this.eax[i] = 0; this.eay[i] = 0;
+            if (this.et[i] <= 0) {
+                for (int k = 0; k < 14; k++) {
+                    double a = M.TAU * k / 14;
+                    this.SpawnEnemy(k % 2 == 0 ? Defs.EImp : Defs.ESkel, this.ex[i] + Math.Cos(a) * 90, this.ey[i] + Math.Sin(a) * 90, false);
+                }
+                this.estate[i] = 0;
+                this.et[i] = half ? 2.4 : 3.5;
+            }
+        }
+    }
+    public double bossAimX;
+    public double bossAimY;
+    int bossVolley;
+}
