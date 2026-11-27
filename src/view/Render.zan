@@ -219,8 +219,9 @@ public class Render {
                     // 首领蓄势：冲撞预警线
                     for (int s = 1; s < 9; s++) { this.S(Atlas.part[7], x + w.bossAimX * s * 55, y + w.bossAimY * s * 55, 22, 0.6); }
                 }
-                int spr = w.eflash[i] > 0.085 ? Atlas.enemyW[t] : Atlas.enemy[t];
-                this.S(spr, x, y + bob, size, 1);
+                this.S(Atlas.enemy[t], x, y + bob, size, 1);
+                // 受击：白色剪影半透叠加（而非整只换白），密集时不刺眼
+                if (w.eflash[i] > 0.04) { this.S(Atlas.enemyW[t], x, y + bob, size, 0.55 * w.eflash[i] / 0.12); }
                 i = this.bucketNext[i];
             }
         }

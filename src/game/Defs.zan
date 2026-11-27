@@ -171,10 +171,10 @@ public class Defs {
         //                beh          elem name        desc                                   color        dmg   cd   cnt spd   area pierce dur  knock flags dmgLv
         WDef sword  = Defs.Wp(Beh.Shot,   0, "青锋飞剑", "向最近的妖物飞射，可穿透",            0xFFBFE3F0, 12, 0.90, 1, 520, 9,  1, 1.4, 60, 0, 0.30);
         WDef thun   = Defs.Wp(Beh.Strike, 3, "掌心雷符", "随机召雷劈落附近的妖物",              0xFFB59CFF, 18, 1.90, 2, 0,   34, 0, 0,   20, 0, 0.30);
-        WDef aura   = Defs.Wp(Beh.Aura,   4, "护体罡气", "周身罡气，持续伤害近身之敌",          0xFFE8C56A, 4,  0.40, 1, 0,   72, 0, 0,   12, 0, 0.25);
+        WDef aura   = Defs.Wp(Beh.Aura,   4, "护体罡气", "周身罡气，持续伤害近身之敌",          0xFFE8C56A, 6,  0.35, 1, 0,   76, 0, 0,   12, 0, 0.25);
         WDef crow   = Defs.Wp(Beh.Homing, 3, "火鸦符",   "放出追踪敌人的火鸦",                  0xFFFF8A4A, 16, 1.30, 2, 300, 10, 0, 3.0, 30, 0, 0.30);
-        WDef ice    = Defs.Wp(Beh.Nova,   2, "玄冰魄",   "向前方散射冰棱，命中减速",            0xFF9FE0FF, 8,  1.40, 3, 420, 8,  0, 1.0, 40, WF.Slow, 0.30);
-        WDef jade   = Defs.Wp(Beh.Orbit,  4, "环佩灵玉", "灵玉环绕周身，碰撞伤敌",              0xFF7FE0B0, 9,  4.0,  2, 3.2, 92, 0, 3.0, 80, 0, 0.25);
+        WDef ice    = Defs.Wp(Beh.Nova,   2, "玄冰魄",   "向前方散射冰棱，命中减速",            0xFF9FE0FF, 11, 1.30, 3, 420, 8,  0, 1.0, 40, WF.Slow, 0.30);
+        WDef jade   = Defs.Wp(Beh.Orbit,  4, "环佩灵玉", "灵玉环绕周身，碰撞伤敌",              0xFF7FE0B0, 14, 3.5,  2, 3.2, 92, 0, 3.0, 80, 0, 0.25);
         WDef whisk  = Defs.Wp(Beh.Arc,    1, "白玉拂尘", "向面朝方向横扫一片",                  0xFFF4F0E0, 16, 1.15, 1, 0,   120,0, 0.18,90, 0, 0.30);
         WDef vine   = Defs.Wp(Beh.Zone,   1, "青藤种",   "在敌群中种下荆棘，持续缠伤",          0xFF5FBF5F, 6,  2.40, 1, 0,   58, 0, 3.0, 0,  WF.Slow, 0.30);
         WDef bell   = Defs.Wp(Beh.Wave,   2, "回音铜钟", "钟声化作扩散声波，震退妖物",          0xFFD9B26A, 10, 3.00, 1, 330, 230,0, 0.7, 160,0, 0.30);
@@ -188,10 +188,10 @@ public class Defs {
         // ---------- 10 种进化 ----------
         Defs.Evo(sword, Defs.PMight,  Defs.Wp(Beh.Shot,   0, "万剑诀",   "剑雨不绝、追魂索敌、无尽穿透",        0xFFE0F6FF, 22, 0.42, 4, 640, 11, 99, 1.6, 70, WF.Home, 0));
         Defs.Evo(thun,  Defs.PHaste,  Defs.Wp(Beh.Strike, 3, "九霄雷劫", "天雷连锁跳跃，一劈六连",              0xFFD8C8FF, 34, 0.95, 3, 0,   48, 6, 0,   40, WF.Chain, 0));
-        Defs.Evo(aura,  Defs.PVigor,  Defs.Wp(Beh.Aura,   4, "金刚不坏", "罡气大盛，减速近敌并以杀养身",        0xFFFFE08A, 12, 0.30, 1, 0,   130,0, 0,   30, WF.Slow | WF.Lifesteal, 0));
+        Defs.Evo(aura,  Defs.PVigor,  Defs.Wp(Beh.Aura,   4, "金刚不坏", "罡气大盛，减速近敌并以杀养身",        0xFFFFE08A, 20, 0.30, 1, 0,   140,0, 0,   30, WF.Slow | WF.Lifesteal, 0));
         Defs.Evo(crow,  Defs.PArea,   Defs.Wp(Beh.Homing, 3, "金乌焚天", "金乌扑敌即爆，烈焰燎原",              0xFFFFC040, 30, 0.90, 4, 360, 14, 0, 3.0, 60, WF.Explode | WF.Burn, 0));
         Defs.Evo(ice,   Defs.PAmount, Defs.Wp(Beh.Nova,   2, "玄冥寒狱", "环身冰暴，冻结一切",                  0xFFD0F4FF, 16, 0.80, 16,460, 10, 2, 1.1, 50, WF.Slow, 0));
-        Defs.Evo(jade,  Defs.PSpeed,  Defs.Wp(Beh.Orbit,  4, "周天星斗", "七星常驻环绕，永不停歇",              0xFFB0FFD8, 20, 1.0,  7, 4.2, 130,0, 1.0, 120,WF.Permanent, 0));
+        Defs.Evo(jade,  Defs.PSpeed,  Defs.Wp(Beh.Orbit,  4, "周天星斗", "七星常驻环绕，永不停歇",              0xFFB0FFD8, 34, 1.0,  7, 4.2, 130,0, 1.0, 120,WF.Permanent, 0));
         Defs.Evo(whisk, Defs.PRegen,  Defs.Wp(Beh.Arc,    1, "太虚拂尘", "前后双扫，伤敌回血",                  0xFFFFFFFF, 36, 0.80, 2, 0,   170,0, 0.2, 120,WF.Lifesteal, 0));
         Defs.Evo(vine,  Defs.PMagnet, Defs.Wp(Beh.Zone,   1, "万木囚笼", "荆棘牢笼，吸附并绞杀敌群",            0xFF8FFF6F, 14, 1.60, 2, 0,   96, 0, 4.0, 0,  WF.Slow | WF.Pull, 0));
         Defs.Evo(bell,  Defs.PArmor,  Defs.Wp(Beh.Wave,   2, "晨钟暮鼓", "连环钟鸣，三重声浪",                  0xFFFFD890, 24, 1.60, 3, 380, 300,0, 0.8, 220,0, 0));
@@ -230,7 +230,7 @@ public class Defs {
         Defs.En("骷髅将", 75,  50,  13, 12, 3, 0.3, Defs.AiDash,   0xFFDCD8C8);
         Defs.En("石傀",   240, 30,  22, 20, 6, 0.8, Defs.AiTank,   0xFF8A8078);
         Defs.En("树妖",   380, 22,  24, 16, 8, 0.9, Defs.AiTree,   0xFF4A7A3A);
-        Defs.En("赤面山魈", 40000, 64, 46, 30, 0, 1.0, Defs.AiBoss, 0xFFC03030);
+        Defs.En("赤面山魈", 55000, 64, 46, 30, 0, 1.0, Defs.AiBoss, 0xFFC03030);
 
         // ---------- 角色 ----------
         Defs.C = new List<CDef>();

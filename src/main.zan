@@ -142,7 +142,10 @@ public class Loop : IGuiHostLoop {
         if (!Font.Build()) { Console.WriteLine("font bake failed"); }
         string gl = Environment.GetEnvironmentVariable("SVV_GL");
         // 默认走 GPU（GL）后端：同屏上限约为 CPU 软光栅的 10 倍；SVV_GL=0 强制 CPU 兜底
-        if (gl != "0") {
+        if (gl == "0") {
+            Canvas.SetBackend(0);
+            Console.WriteLine("SetBackend(0) backend=" + Canvas.Backend());
+        } else {
             int got = Canvas.SetBackend(1);
             Console.WriteLine("SetBackend(1) -> " + Convert.ToString(got) + " backend=" + Canvas.Backend());
         }

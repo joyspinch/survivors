@@ -28,7 +28,7 @@ public partial class World {
     }
 
     public double TargetAlive(double m) { return 14 + 11 * m + 1.5 * m * m; }
-    public double HpMul(double m) { return 1 + 0.10 * m + 0.022 * m * m; }
+    public double HpMul(double m) { return 1 + 0.10 * m + 0.03 * m * m; }
 
     void StepSpawner(double dt) {
         double m = this.time / 60.0;
@@ -152,7 +152,7 @@ public partial class World {
         this.ex[i] = x; this.ey[i] = y; this.ekx[i] = 0; this.eky[i] = 0;
         double hp = d.hp * (type == Defs.EBoss ? 1 : this.hpScale);
         double r = d.r;
-        double dmg = d.dmg * (1 + this.time / 600.0);
+        double dmg = d.dmg * (1 + this.time / 450.0);
         if (elite) { hp *= 12; r *= 1.45; dmg *= 1.5; }
         this.ehp[i] = hp; this.emax[i] = hp; this.etype[i] = type; this.er[i] = r;
         this.espd[i] = d.speed * this.rng.Between(0.9, 1.1) * (elite ? 1.1 : 1.0);

@@ -18,7 +18,11 @@ public class Bot {
         this.thinkT -= dt;
         if (this.thinkT <= 0) {
             this.thinkT = 0.08 / this.skill;
-            this.Think(w);
+            // 技巧 <1：偶尔走神（沿用旧方向）或判断失误（随机方向）
+            double r = this.rng.Unit();
+            if (r < (1 - this.skill) * 0.35) { }
+            else if (r < (1 - this.skill) * 0.5) { double a = this.rng.Angle(); this.dirX = Math.Cos(a); this.dirY = Math.Sin(a); }
+            else { this.Think(w); }
         }
         w.moveX = this.dirX;
         w.moveY = this.dirY;

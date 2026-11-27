@@ -1,0 +1,133 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using Svv;
+
+// 无头冒烟测试（纯逻辑，不开窗口）：
+//  1. 每种法器形态（12 基础 + 10 进化 + 3 合成）单独挂载跑 20 秒，必须造成伤害、无 NaN、池不越界
+//  2. 升级/进化/合成选项生成与应用（满级 + 心法 → 出现进化；两件 6 级原料 → 出现合成并腾格）
+//  3. 首领：直接刷出并击杀 → 判胜
+//  4. 局外存档：写入 → 读回逐项一致；花费/解锁规则
+//  5. 每个角色 + 机器人挂机 120 秒不死循环、不崩
+public class Smoke {
+    static int fails;
+    static void Check(bool ok, string what) {
+        if (!ok) { Smoke.fails++; Console.WriteLine("  FAIL " + what); }
+    }
+    static bool Finite(double v) { return v == v && v < 1e300 && v > -1e300; }
+
+    // 在玩家四周摆一圈靶子（高血量，不会死光）
+    static void Targets(World w, int n) {
+        for (int i = 0; i < n; i++) {
+            double a = M.TAU * i / n;
+            double r = 60 + (i % 5) * 50;
+            int k = w.SpawnEnemy(Defs.EImp, w.px + Math.Cos(a) * r, w.py + Math.Sin(a) * r, false);
+            if (k >= 0) { w.ehp[k] = 1e7; w.emax[k] = 1e7; w.espd[k] = 0; w.edmg[k] = 0; }
+        }
+    }
+
+    public static void Main() {
+        Defs.Init();
+        Console.WriteLine("== 冒烟测试 ==");
+        Console.WriteLine("法器形态 " + Fmt.I(Defs.W.Count) + "（基础 " + Fmt.I(Defs.BaseCount) + "）· 妖物 " + Fmt.I(Defs.E.Count) + " · 角色 " + Fmt.I(Defs.C.Count) + " · 心法 " + Fmt.I(Defs.P.Count));
+        Check(Defs.BaseCount == 12, "12 件基础法器");
+        Check(Defs.E.Count - 1 >= 10, "至少 10 种妖物（不含首领）");
+        Check(Defs.C.Count >= 3, "至少 3 个角色");
+
+        // 1. 每种法器
+        for (int id = 0; id < Defs.W.Count; id++) {
+            World w = new World(0, new Meta(), 100 + id);
+            w.noSpawn = true;
+            w.weapons.Clear();
+            w.AddWeapon(id);
+            Targets(w, 40);
+            w.invuln = 1e9;
+            for (int f = 0; f < 60 * 20; f++) {
+                w.moveX = Math.Cos(f * 0.01); w.moveY = Math.Sin(f * 0.01);
+                w.Step(World.FixedDt);
+                w.pendingLevels = 0; w.pendingChests = 0;
+            }
+            bool fin = Finite(w.px) && Finite(w.py) && Finite(w.dmgTotal);
+            Check(w.dmgBy[id] > 0, Defs.W[id].name + " 造成伤害 (" + Fmt.Num(w.dmgBy[id]) + ")");
+            Check(fin, Defs.W[id].name + " 数值有限");
+            Check(w.sn <= World.SCap && w.pn <= World.PCap && w.zn <= World.ZCap, Defs.W[id].name + " 池不越界");
+            Console.WriteLine("  " + Defs.W[id].name + "  20s 伤害 " + Fmt.Num(w.dmgBy[id]) + "  DPS " + Fmt.Num(w.dmgBy[id] / 20));
+        }
+
+        // 2. 进化 / 合成
+        {
+            World w = new World(0, new Meta(), 7);
+            w.weapons[0].lv = 8;                       // 青锋飞剑满级
+            w.plv[Defs.PMight] = 1; w.passiveCount = 1; // 剑意
+            bool sawEvo = false;
+            for (int t = 0; t < 40 && !sawEvo; t++) {
+                w.RollChoices();
+                for (int i = 0; i < w.choices.Count; i++) { if (w.choices[i].kind == Choice.Evolve) { w.ApplyChoice(w.choices[i]); sawEvo = true; break; } }
+            }
+            Check(sawEvo, "满级飞剑 + 剑意 → 出现进化选项");
+            Check(w.weapons[0].id == Defs.W[0].evoTo, "进化后槽位替换为万剑诀");
+            w.AddWeapon(1); w.AddWeapon(11);           // 雷符 + 风刃
+            w.weapons[1].lv = 6; w.weapons[2].lv = 6;
+            int before = w.weapons.Count;
+            bool sawFuse = false;
+            for (int t = 0; t < 60 && !sawFuse; t++) {
+                w.RollChoices();
+                for (int i = 0; i < w.choices.Count; i++) { if (w.choices[i].kind == Choice.Fuse) { w.ApplyChoice(w.choices[i]); sawFuse = true; break; } }
+            }
+            Check(sawFuse, "雷符 6 级 + 风刃 6 级 → 出现合成选项");
+            Check(w.weapons.Count == before - 1, "合成后腾出一格");
+            Check(w.WeaponSlot(Defs.FusionOf(1, 11)) >= 0, "持有风雷引");
+            // 宝箱
+            World w2 = new World(1, new Meta(), 8);
+            string r = w2.OpenChest();
+            Check(r != null && r != "", "宝箱有结果");
+        }
+
+        // 3. 首领
+        {
+            World w = new World(2, new Meta(), 9);
+            w.noSpawn = true;
+            w.SpawnBoss();
+            Check(w.bossIdx >= 0, "首领刷出");
+            for (int f = 0; f < 60 * 10; f++) { w.invuln = 1e9; w.Step(World.FixedDt); w.pendingLevels = 0; }
+            Check(!w.won && w.bossHp > 0, "首领 10 秒内不会被起手法器秒杀");
+            int b = w.bossIdx;
+            if (b >= 0) { w.DamageEnemy(b, 1e9, 0, 0, w.weapons[0].id); }
+            w.Step(World.FixedDt);
+            Check(w.won && w.bossDead, "击杀首领 → 胜利");
+        }
+
+        // 4. 存档
+        {
+            string path = Path.Combine(Path.GetTempPath(), "yaochao-smoke-profile.txt");
+            Meta m = new Meta();
+            m.path = path;
+            m.stones = 5000;
+            Check(m.BuyTalent(0) && m.BuyTalent(0) && m.BuyRoot(3) && m.Unlock(3), "购买天赋/灵根/角色");
+            Check(!m.Unlock(3), "重复解锁被拒");
+            m.Record(912, 20000, 300, true);
+            m.Save();
+            Meta r = Meta.Load(path);
+            Check(r.stones == m.stones && r.talent[0] == 2 && r.root[3] == 1 && r.unlocked[3] && r.wins == 1 && r.bestKills == 20000 && (int)r.bestTime == 912, "存档读回一致");
+            Meta poor = new Meta();
+            Check(!poor.BuyTalent(7), "灵石不足买不了");
+            File.Delete(path);
+        }
+
+        // 5. 角色挂机
+        for (int ch = 0; ch < Defs.C.Count; ch++) {
+            World w = new World(ch, new Meta(), 555 + ch);
+            w.fx = true;
+            Bot bot = new Bot(ch);
+            for (int f = 0; f < 60 * 120 && !w.over; f++) {
+                bot.Drive(w, World.FixedDt);
+                w.Step(World.FixedDt);
+                bot.ResolvePending(w);
+            }
+            Check(Finite(w.px) && w.time > 30, Defs.C[ch].name + " 挂机 120s");
+            Console.WriteLine("  " + Defs.C[ch].name + " 120s: Lv" + Fmt.I(w.level) + " 斩妖 " + Fmt.I(w.kills) + " 血 " + Fmt.I((int)w.hp) + " 粒子 " + Fmt.I(w.pn));
+        }
+
+        Console.WriteLine(Smoke.fails == 0 ? "SMOKE LOGIC PASS" : "SMOKE LOGIC FAIL x" + Fmt.I(Smoke.fails));
+    }
+}

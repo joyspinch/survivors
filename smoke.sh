@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# 无头冒烟测试：① 纯逻辑（tests/smoke.zan）② 离屏渲染 + 挂机跑完整界面流程（CPU 与 GL 两档）
+# 用法：./smoke.sh            退出码 0 = 全部通过
+set -uo pipefail
+cd "$(dirname "$0")"
+ZAN_HOME="${ZAN_HOME:-$HOME/Desktop/zan-lang}"
+FILTER='debug info with an invalid version|duplicate libraries|nounwind|^Optimization report|^  (Escape|ARC|DCE|Devirt):|ZANPKG_MISSING'
+mkdir -p build
+"$ZAN_HOME/build/zanc" tests/smoke.zan src/game --auto-stdlib --package-project "$ZAN_HOME" -o build/smoke 2>&1 | grep -v -E "$FILTER" || true
+./build.sh >/dev/null || { echo "build failed"; exit 1; }
+rc=0
+./build/smoke | tee build/smoke-logic.log | tail -8
+grep -q "SMOKE LOGIC PASS" build/smoke-logic.log || rc=1
+TMP=$(mktemp -d)
+for be in 0 1; do
+  out=$(SVV_GL=$be SVV_OFFSCREEN=1280x720 SVV_SMOKE=${SMOKE_SEC:-90} SVV_MUTE=1 SVV_SAVE_DIR="$TMP" ./build/survivors 2>&1 | grep -E "SMOKE (PASS|FAIL)")
+  echo "render(gl=$be): $out"
+  echo "$out" | grep -q "SMOKE PASS" || rc=1
+done
+rm -rf "$TMP"
+[ $rc -eq 0 ] && echo "ALL SMOKE PASS" || echo "SMOKE FAILED"
+exit $rc
