@@ -1,0 +1,33 @@
+using System;
+using Svv;
+
+// 成就判定测试（Steam 未激活 → 只走本地；验证 ID 映射与条件）
+public class AchTest {
+    static int fails;
+    static void Check(bool ok, string what) { Console.WriteLine((ok ? "  ok   " : "  FAIL ") + what); if (!ok) { AchTest.fails++; } }
+    public static void Main() {
+        Defs.Init();
+        Meta m = new Meta();
+        Achievements.InitSteam(m);
+        Check(Achievements.Name.Length == Achievements.Count && Achievements.Desc.Length == Achievements.Count && Achievements.SteamName.Length == Achievements.Count, "表长度一致（" + Convert.ToString(Achievements.Count) + "）");
+        World w = new World(1, m, 3);
+        w.weapons.Clear();
+        for (int i = 0; i < 6; i++) { w.AddWeapon(Defs.BaseCount + i); }
+        w.time = 301; w.kills = 1200; w.level = 50;
+        Achievements.CheckRun(m, w);
+        Check(Achievements.Has(m, 7) && Achievements.Has(m, 12), "进化成就（万剑诀…周天星斗）");
+        Check(Achievements.Has(m, 20), "5 分钟无伤");
+        Check(Achievements.Has(m, 22) && !Achievements.Has(m, 23) && Achievements.Has(m, 25), "斩妖 1000 / 50 级");
+        Check(Achievements.Has(m, 28), "六器归一");
+        w.weapons.Clear(); w.AddWeapon(Defs.FusionOf(1, 11)); Achievements.CheckRun(m, w);
+        Check(Achievements.Has(m, 17), "合成风雷引");
+        w.won = true; Achievements.CheckEnd(m, w);
+        Check(Achievements.Has(m, 0) && Achievements.Has(m, 1) && Achievements.Has(m, 3) && Achievements.Has(m, 21), "首胜 / 青棠问道 / 妖王无伤");
+        World w2 = new World(0, m, 4); w2.HurtPlayer(5, Defs.EBoss); w2.won = true; Achievements.CheckEnd(m, w2);
+        Check(Achievements.Has(m, 2), "云澈问道");
+        m.unlocked[3] = true; m.root[2] = Meta.RootMax; Achievements.CheckMeta(m);
+        Check(Achievements.Has(m, 6) && Achievements.Has(m, 26) && !Achievements.Has(m, 27), "解锁赤霄 / 灵根圆满");
+        Check(Achievements.toasts.Count == Achievements.Got(m), "每个新成就一条提示、无重复");
+        Console.WriteLine(AchTest.fails == 0 ? "ACH TEST PASS" : "ACH TEST FAIL");
+    }
+}

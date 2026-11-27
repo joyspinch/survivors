@@ -321,12 +321,14 @@ public partial class World {
         if (this.regen > 0 && this.hp < this.maxHp) { this.hp = Math.Min(this.maxHp, this.hp + this.regen * dt); }
     }
 
-    public double[] hurtBy = new double[12];   // 按妖物种类统计受伤，[11] = 妖弹
+    public double[] hurtBy = new double[12];
+    public double firstHurtT = -1;   // 首次受伤时刻（-1 = 从未受伤），成就用   // 按妖物种类统计受伤，[11] = 妖弹
     public void HurtPlayer(double dmg, int src) {
         if (this.invuln > 0 || this.over) { return; }
         double d = dmg - this.armor;
         if (d < 1) { d = 1; }
         this.hurtBy[src] += d;
+        if (this.firstHurtT < 0) { this.firstHurtT = this.time; }
         this.hp -= d;
         this.invuln = 0.45;
         this.hurtFlash = 0.25;

@@ -7,6 +7,10 @@ using Game.Graphics;
 using Game.Foundation.Gui;
 using Svv;
 using Platform;
+using Steam;
+
+public delegate void SvvPushOverlayFn(int active);
+public delegate nint SvvTraceFn();
 
 public class Snap {
     [DllImport("zan_gui")]
@@ -164,6 +168,12 @@ public class Loop : IGuiHostLoop {
         if (this.offW > 0) { this.off = new Canvas(this.offW, this.offH); Console.WriteLine("offscreen " + Convert.ToString(this.offW) + "x" + Convert.ToString(this.offH) + " backend=" + Canvas.Backend()); }
         this.game = new Game();
         this.game.InitSettings(host, this.settings);
+        // Steam：库/客户端缺失时整体降级为空操作。AppID 待申请（0 = 读 steam_appid.txt / Steam 启动环境）
+        Steam.Steam.Init(Loop.SteamAppId);
+        Achievements.InitSteam(this.game.meta);
+        Game gg = this.game;
+        Steam.Steam.OnOverlayChanged = (bool on) => { if (on && gg.state == Game.SPlay) { gg.Go(Game.SPause); } };
+        Console.WriteLine("steam: " + Steam.Steam.Status);
         this.limiter = new FrameLimiter(this.settings.fpsCap);
         this.startMs = Stopwatch.GetMilliseconds();
         string b = Environment.GetEnvironmentVariable("SVV_BENCH");
@@ -209,8 +219,12 @@ public class Loop : IGuiHostLoop {
 
     public void FixedUpdate(GuiHost host, int dt) { }
 
+    public const uint SteamAppId = 0u;
     public void Update(GuiHost host, int dt) {
         Game g = this.game;
+        Steam.Steam.Pump();
+        this.SteamTest(host);
+        if (Steam.Steam.QuitRequested) { g.meta.Save(); g.SaveSettings(); host.RequestStop(); }
         if (!this.automation) {
             if (this.limiter.fps != g.fpsCapWanted) { this.limiter.SetTarget(g.fpsCapWanted); }
             this.limiter.Wait();
@@ -324,7 +338,47 @@ public class Loop : IGuiHostLoop {
         }
     }
 
-    public void Stop(GuiHost host) { }
+    // SVV_STEAMTEST=1（配合 ZAN_STEAM_LIB=假库）：进对局后模拟 Overlay 打开 → 必须暂停；再验证成就推到 Steam
+    int stFrame;
+    void SteamTest(GuiHost host) {
+        if (Environment.GetEnvironmentVariable("SVV_STEAMTEST") != "1") { return; }
+        Game g = this.game;
+        if (g.state == Game.SPlay && g.world != null && g.world.time > 3 && this.stFrame == 0) {
+            nint h = Interop.Load(Environment.GetEnvironmentVariable("ZAN_STEAM_LIB"));
+            nint f = Interop.Symbol(h, "FakeSteam_PushOverlay");
+            if (f == 0) { Console.WriteLine("STEAMTEST FAIL no fake lib"); host.RequestStop(); return; }
+            SvvPushOverlayFn push = (SvvPushOverlayFn)f;
+            push(1);
+            this.stFrame = 1;
+            g.autoPilot = false;
+            return;
+        }
+        if (this.stFrame >= 1 && this.stFrame < 1000) {
+            this.stFrame++;
+            if (this.stFrame == 5) {
+                bool paused = g.state == Game.SPause;
+                Achievements.Unlock(g.meta, 0);
+                this.stFrame = 1000;
+                this.stCheck = paused;
+            }
+            return;
+        }
+        if (this.stFrame >= 1000) {
+            this.stFrame++;
+            if (this.stFrame == 1010) {
+                // 假库只定义 ACH_0..34，这里看调用轨迹：映射后的 API 名确实发给了 SetAchievement
+                nint h2 = Interop.Load(Environment.GetEnvironmentVariable("ZAN_STEAM_LIB"));
+                SvvTraceFn tf = (SvvTraceFn)Interop.Symbol(h2, "FakeSteam_Trace");
+                string trace = Marshal.PtrToStringUtf8(tf());
+                bool ach = trace.Contains("SetAchievement(ACH_FIRST_RUN)");
+                Console.WriteLine((this.stCheck && ach ? "STEAMTEST PASS" : "STEAMTEST FAIL") + " overlayPaused=" + (this.stCheck ? "1" : "0") + " steamAch=" + (ach ? "1" : "0") + " status=" + Steam.Steam.Status);
+                host.RequestStop();
+            }
+        }
+    }
+    bool stCheck;
+
+    public void Stop(GuiHost host) { Steam.Steam.Shutdown(); }
 }
 
 public class App {

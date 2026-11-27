@@ -1,0 +1,94 @@
+using System;
+using System.Collections.Generic;
+using Steam;
+
+namespace Svv;
+
+// 成就：本地存在 Meta.ach（int[]，1 = 已得），同时经 common/steam 的 AchievementMap 推给 Steam。
+// Steam 不可用时（无库/未开客户端）只记本地，不影响游戏。Steam 后台需按 SteamName 列表建同名成就。
+public class Achievements {
+    public const int Count = 29;
+    public static string[] Name = new string[] {
+        "初入仙途", "问道功成", "剑修问道", "符修问道", "体修问道", "丹修问道", "丹火传人",
+        "万剑归宗", "雷劫加身", "金身不坏", "金乌临世", "玄冥封天", "周天星斗", "太虚之境", "万木成笼", "晨钟暮鼓", "翻天覆地",
+        "风雷相济", "火铜合炼", "冰木相生",
+        "片叶不沾", "妖王无伤", "斩妖千只", "万妖辟易", "屠尽十万", "金丹大成", "灵根圆满", "天赋圆满", "六器归一" };
+    public static string[] Desc = new string[] {
+        "完成第一局修行", "击败赤面山魈", "以云澈问道成功", "以青棠问道成功", "以石敢问道成功", "以赤霄问道成功", "解锁丹修赤霄",
+        "进化出万剑诀", "进化出九霄雷劫", "进化出金刚不坏", "进化出金乌焚天", "进化出玄冥寒狱", "进化出周天星斗", "进化出太虚拂尘", "进化出万木囚笼", "进化出晨钟暮鼓", "进化出翻天印",
+        "合成风雷引", "合成赤金轮", "合成霜藤结界",
+        "开局 5 分钟内未受任何伤害", "首领战中未被山魈本体所伤并将其击败", "单局斩妖 1000", "单局斩妖 20000", "累计斩妖 100000", "单局达到 50 级", "任一灵根修至圆满", "全部天赋修至圆满", "六个法器格全部为进化或合成形态" };
+    public static string[] SteamName = new string[] {
+        "ACH_FIRST_RUN", "ACH_FIRST_WIN", "ACH_WIN_YUNCHE", "ACH_WIN_QINGTANG", "ACH_WIN_SHIGAN", "ACH_WIN_CHIXIAO", "ACH_UNLOCK_CHIXIAO",
+        "ACH_EVO_SWORD", "ACH_EVO_THUNDER", "ACH_EVO_AURA", "ACH_EVO_CROW", "ACH_EVO_ICE", "ACH_EVO_JADE", "ACH_EVO_WHISK", "ACH_EVO_VINE", "ACH_EVO_BELL", "ACH_EVO_SEAL",
+        "ACH_FUSE_WINDTHUNDER", "ACH_FUSE_FIREWHEEL", "ACH_FUSE_FROSTVINE",
+        "ACH_NOHIT_5MIN", "ACH_BOSS_NOHIT", "ACH_KILLS_1K", "ACH_KILLS_20K", "ACH_KILLS_TOTAL_100K", "ACH_LEVEL_50", "ACH_ROOT_MAX", "ACH_TALENT_MAX", "ACH_ALL_EVOLVED" };
+
+    public static AchievementMap steamMap;
+    public static List<string> toasts = new List<string>();
+    public static double toastT;
+
+    public static void InitSteam(Meta m) {
+        string txt = "";
+        for (int i = 0; i < Achievements.Count; i++) { txt = txt + Convert.ToString(i) + "=" + Achievements.SteamName[i] + "\n"; }
+        Achievements.steamMap = AchievementMap.Parse(txt);
+        bool[] got = new bool[Achievements.Count];
+        for (int i = 0; i < Achievements.Count; i++) { got[i] = m.ach[i] != 0; }
+        Achievements.steamMap.SyncFrom(got);   // 补推历史成就（幂等）
+    }
+
+    public static bool Has(Meta m, int id) { return m.ach[id] != 0; }
+
+    public static void Unlock(Meta m, int id) {
+        if (id < 0 || id >= Achievements.Count || m.ach[id] != 0) { return; }
+        m.ach[id] = 1;
+        m.Save();
+        Achievements.toasts.Add(Achievements.Name[id]);
+        if (Achievements.steamMap != null) { Achievements.steamMap.Unlock(id); }
+    }
+
+    // 局内持续检查（每帧调用，开销极小）
+    public static void CheckRun(Meta m, World w) {
+        for (int s = 0; s < w.weapons.Count; s++) {
+            WDef d = w.weapons[s].Def();
+            if (d.IsEvo()) { Achievements.Unlock(m, 7 + (d.id - Defs.BaseCount)); }
+            else if (d.IsFusion()) { Achievements.Unlock(m, 17 + (d.id - Defs.BaseCount - 10)); }
+        }
+        if (w.time >= 300 && w.firstHurtT < 0) { Achievements.Unlock(m, 20); }
+        if (w.kills >= 1000) { Achievements.Unlock(m, 22); }
+        if (w.kills >= 20000) { Achievements.Unlock(m, 23); }
+        if (w.level >= 50) { Achievements.Unlock(m, 25); }
+        if (w.weapons.Count == World.MaxWeapons) {
+            bool all = true;
+            for (int s = 0; s < w.weapons.Count; s++) { if (w.weapons[s].Def().IsBase()) { all = false; } }
+            if (all) { Achievements.Unlock(m, 28); }
+        }
+    }
+
+    // 一局结束（Meta.Record 之后）
+    public static void CheckEnd(Meta m, World w) {
+        Achievements.Unlock(m, 0);
+        if (w.won) {
+            Achievements.Unlock(m, 1);
+            Achievements.Unlock(m, 2 + w.charId);
+            if (w.hurtBy[Defs.EBoss] <= 0) { Achievements.Unlock(m, 21); }
+        }
+        Achievements.CheckMeta(m);
+    }
+
+    // 局外（购买/解锁之后）
+    public static void CheckMeta(Meta m) {
+        if (m.unlocked[3]) { Achievements.Unlock(m, 6); }
+        if (m.totalKills >= 100000) { Achievements.Unlock(m, 24); }
+        for (int e = 0; e < 5; e++) { if (m.root[e] >= Meta.RootMax) { Achievements.Unlock(m, 26); } }
+        bool full = true;
+        for (int i = 0; i < 10; i++) { if (m.talent[i] < Meta.TMax[i]) { full = false; } }
+        if (full) { Achievements.Unlock(m, 27); }
+    }
+
+    public static int Got(Meta m) {
+        int n = 0;
+        for (int i = 0; i < Achievements.Count; i++) { if (m.ach[i] != 0) { n++; } }
+        return n;
+    }
+}

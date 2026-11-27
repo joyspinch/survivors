@@ -17,6 +17,7 @@ public partial class Game {
     public const int SOver = 6;
     public const int SMeta = 7;
     public const int SSettings = 8;
+    public const int SAch = 9;
 
     public int state = Game.SMenu;
     public double stateTime;
@@ -120,6 +121,7 @@ public partial class Game {
         }
         this.msLogic = (Stopwatch.GetMicroseconds() - t0) / 1000.0;
         this.Sfx(w);
+        Achievements.CheckRun(this.meta, w);
         if (w.pendingChests > 0) {
             w.pendingChests--;
             this.chestText = w.OpenChest();
@@ -155,6 +157,7 @@ public partial class Game {
             this.stonesGained = w.stonesRun + (int)(w.time / 30) + (w.won ? 100 : 0);
             this.meta.Record(w.time, w.kills, this.stonesGained, w.won);
             this.meta.Save();
+            Achievements.CheckEnd(this.meta, w);
             if (w.won) { Sound.Win(); } else { Sound.Lose(); }
         }
         this.Go(Game.SOver);
@@ -187,6 +190,7 @@ public partial class Game {
         else if (this.state == Game.SSelect) { this.DrawSelect(c); }
         else if (this.state == Game.SMeta) { this.DrawMeta(c); }
         else if (this.state == Game.SSettings) { this.DrawSettings(c); }
+        else if (this.state == Game.SAch) { this.DrawAch(c); }
         else {
             long t0 = Stopwatch.GetMicroseconds();
             this.render.Draw(c, this.world, this.state == Game.SPlay ? dt : 0);
@@ -197,7 +201,39 @@ public partial class Game {
             else if (this.state == Game.SPause) { this.DrawPause(c); }
             else if (this.state == Game.SOver) { this.DrawOver(c); }
         }
+        this.DrawToast(dt);
         this.clicked = false;
+    }
+
+    void DrawToast(double dt) {
+        if (Achievements.toasts.Count == 0) { return; }
+        Achievements.toastT += this.state == Game.SPlay ? Math.Max(dt / Math.Max(1, this.speed), 1.0 / 60.0) : 1.0 / 60.0;
+        if (Achievements.toastT > 3.2) { Achievements.toasts.RemoveAt(0); Achievements.toastT = 0; return; }
+        double t = Achievements.toastT;
+        double a = Math.Min(1, Math.Min(t / 0.25, (3.2 - t) / 0.4));
+        double x = G.stageW - G.ox - 330;
+        double y = 90 - (1 - a) * 30;
+        G.RRect(x, y, 310, 64, 8, G.A(unchecked((int)0xF0201C16), a));
+        G.RStroke(x, y, 310, 64, 8, G.A(unchecked((int)0xFFE8C070), a), 2);
+        G.TextL(x + 16, y + 20, Tx.T("ach.toast", "成就达成"), G.A(unchecked((int)0xFFD8B26A), a), 15, true);
+        G.TextL(x + 16, y + 44, Achievements.toasts[0], G.A(unchecked((int)0xFFF4E8CC), a), 20, true);
+    }
+
+    void DrawAch(Canvas c) {
+        this.InkBackdrop();
+        G.TextShadowC(640, 46, Tx.T("ach.title", "成 就") + "  " + Fmt.I(Achievements.Got(this.meta)) + " / " + Fmt.I(Achievements.Count), unchecked((int)0xFFF4E8CC), 34, unchecked((int)0xC0000000), 3);
+        for (int i = 0; i < Achievements.Count; i++) {
+            int col = i % 2;
+            int row = i / 2;
+            double x = 80 + col * 570;
+            double y = 86 + row * 38;
+            bool got = this.meta.ach[i] != 0;
+            G.RRect(x, y, 550, 34, 6, got ? unchecked((int)0xE03A3020) : unchecked((int)0xC0201E1C));
+            G.Circle(x + 18, y + 17, 7, got ? unchecked((int)0xFFFFD050) : unchecked((int)0xFF4A4640));
+            G.TextL(x + 36, y + 17, Achievements.Name[i], got ? unchecked((int)0xFFF4E8CC) : unchecked((int)0xFF8A8070), 16, true);
+            G.TextL(x + 170, y + 17, Achievements.Desc[i], got ? unchecked((int)0xFFC8BCA0) : unchecked((int)0xFF6A6458), 14, false);
+        }
+        if (this.Button(40, 660, 160, 44, Tx.T("set.back", "返 回"), true) || this.keyHit == 27) { this.Go(Game.SMenu); }
     }
 
     // ---- 通用控件 ----
@@ -259,10 +295,11 @@ public partial class Game {
         G.RRect(860, 140, 56, 56, 6, unchecked((int)0xFFC0302A));
         G.TextC(888, 168, "问", unchecked((int)0xFFF4E8D0), 34, true);
         double bx = 640 - 130;
-        if (this.Button(bx, 340, 260, 54, Tx.T("menu.start", "开 始 修 行"), true)) { this.Go(Game.SSelect); }
-        if (this.Button(bx, 408, 260, 54, Tx.T("menu.meta", "洞 府 · 局 外 成 长"), true)) { this.Go(Game.SMeta); }
-        if (this.Button(bx, 476, 260, 54, Tx.T("menu.settings", "设 置"), true)) { this.OpenSettings(Game.SMenu); }
-        if (this.Button(bx, 544, 260, 54, Tx.T("menu.quit", "退 出"), true)) { this.wantQuit = true; }
+        if (this.Button(bx, 318, 260, 50, Tx.T("menu.start", "开 始 修 行"), true)) { this.Go(Game.SSelect); }
+        if (this.Button(bx, 378, 260, 50, Tx.T("menu.meta", "洞 府 · 局 外 成 长"), true)) { this.Go(Game.SMeta); }
+        if (this.Button(bx, 498, 260, 50, Tx.T("menu.settings", "设 置"), true)) { this.OpenSettings(Game.SMenu); }
+        if (this.Button(bx, 438, 260, 50, Tx.T("menu.ach", "成 就 · " + Fmt.I(Achievements.Got(this.meta)) + "/" + Fmt.I(Achievements.Count)), true)) { this.Go(Game.SAch); }
+        if (this.Button(bx, 558, 260, 50, Tx.T("menu.quit", "退 出"), true)) { this.wantQuit = true; }
         Meta m = this.meta;
         G.TextC(640, 640, "灵石 " + Fmt.I(m.stones) + "   ·   修行 " + Fmt.I(m.runs) + " 次   ·   问道 " + Fmt.I(m.wins) + " 次   ·   最久存活 " + Fmt.Time(m.bestTime), unchecked((int)0xFFA89878), 18, false);
         G.TextC(640, 680, "WASD/方向键 移动 · 自动攻击 · 1/2/3 选择升级 · Esc 暂停 · M 静音 · F3 性能", unchecked((int)0xFF6A6458), 15, false);
@@ -297,7 +334,7 @@ public partial class Game {
             if (hov && this.clicked) {
                 this.clicked = false;
                 if (locked) {
-                    if (this.meta.Unlock(i)) { this.meta.Save(); Sound.Chest(); }
+                    if (this.meta.Unlock(i)) { this.meta.Save(); Sound.Chest(); Achievements.CheckMeta(this.meta); }
                 } else {
                     Sound.Button();
                     this.NewRun(i);
@@ -536,7 +573,7 @@ public partial class Game {
             for (int l = 0; l < Meta.TMax[i]; l++) { G.Rect(150 + l * 14, y + 10, 10, 10, l < m.talent[i] ? unchecked((int)0xFFE8B850) : unchecked((int)0x40FFFFFF)); }
             G.TextL(230, y + 16, Meta.TDesc[i], unchecked((int)0xFFB0A488), 15, false);
             if (cost < 0) { G.TextR(680, y + 16, "已圆满", unchecked((int)0xFF8AC870), 15, true); }
-            else if (this.Button(560, y, 120, 34, Fmt.I(cost) + " 灵石", m.stones >= cost)) { if (m.BuyTalent(i)) { m.Save(); Sound.Chest(); } }
+            else if (this.Button(560, y, 120, 34, Fmt.I(cost) + " 灵石", m.stones >= cost)) { if (m.BuyTalent(i)) { m.Save(); Sound.Chest(); Achievements.CheckMeta(m); } }
         }
         // 灵根
         this.Panel(730, 130, 490, 340);
@@ -551,7 +588,7 @@ public partial class Game {
             G.Rect(870, y + 12, 160, 10, unchecked((int)0x40FFFFFF));
             G.Rect(870, y + 12, 160.0 * m.root[e] / Meta.RootMax, 10, Defs.ElemColor[e]);
             if (cost < 0) { G.TextR(1200, y + 17, "已圆满", unchecked((int)0xFF8AC870), 15, true); }
-            else if (this.Button(1060, y, 140, 34, Fmt.I(cost) + " 灵石", m.stones >= cost)) { if (m.BuyRoot(e)) { m.Save(); Sound.Chest(); } }
+            else if (this.Button(1060, y, 140, 34, Fmt.I(cost) + " 灵石", m.stones >= cost)) { if (m.BuyRoot(e)) { m.Save(); Sound.Chest(); Achievements.CheckMeta(m); } }
         }
         // 战绩
         this.Panel(730, 490, 490, 140);
