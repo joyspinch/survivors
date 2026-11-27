@@ -55,6 +55,7 @@ public class WDef {
     public int evoFrom = -1;    // 进化形态 ← 基础法器 id
     public int fuseA = -1;      // 合成形态的两件原料
     public int fuseB = -1;
+    public string glyph = "";   // 图标字
     public bool IsBase() { return this.evoFrom < 0 && this.fuseA < 0; }
     public bool IsEvo() { return this.evoFrom >= 0; }
     public bool IsFusion() { return this.fuseA >= 0; }
@@ -171,7 +172,7 @@ public class Defs {
         WDef sword  = Defs.Wp(Beh.Shot,   0, "青锋飞剑", "向最近的妖物飞射，可穿透",            0xFFBFE3F0, 12, 0.90, 1, 520, 9,  1, 1.4, 60, 0, 0.30);
         WDef thun   = Defs.Wp(Beh.Strike, 3, "掌心雷符", "随机召雷劈落附近的妖物",              0xFFB59CFF, 18, 1.90, 2, 0,   34, 0, 0,   20, 0, 0.30);
         WDef aura   = Defs.Wp(Beh.Aura,   4, "护体罡气", "周身罡气，持续伤害近身之敌",          0xFFE8C56A, 4,  0.40, 1, 0,   72, 0, 0,   12, 0, 0.25);
-        WDef crow   = Defs.Wp(Beh.Homing, 3, "火鸦符",   "放出追踪敌人的火鸦",                  0xFFFF8A4A, 13, 1.50, 2, 300, 10, 0, 3.0, 30, 0, 0.30);
+        WDef crow   = Defs.Wp(Beh.Homing, 3, "火鸦符",   "放出追踪敌人的火鸦",                  0xFFFF8A4A, 16, 1.30, 2, 300, 10, 0, 3.0, 30, 0, 0.30);
         WDef ice    = Defs.Wp(Beh.Nova,   2, "玄冰魄",   "向前方散射冰棱，命中减速",            0xFF9FE0FF, 8,  1.40, 3, 420, 8,  0, 1.0, 40, WF.Slow, 0.30);
         WDef jade   = Defs.Wp(Beh.Orbit,  4, "环佩灵玉", "灵玉环绕周身，碰撞伤敌",              0xFF7FE0B0, 9,  4.0,  2, 3.2, 92, 0, 3.0, 80, 0, 0.25);
         WDef whisk  = Defs.Wp(Beh.Arc,    1, "白玉拂尘", "向面朝方向横扫一片",                  0xFFF4F0E0, 16, 1.15, 1, 0,   120,0, 0.18,90, 0, 0.30);
@@ -181,6 +182,8 @@ public class Defs {
         WDef coin   = Defs.Wp(Beh.Boom,   0, "铜钱镖",   "掷出回旋铜钱，往返两次伤敌",          0xFFF0C860, 10, 1.60, 1, 380, 12, 99,1.5, 40, 0, 0.30);
         WDef wind   = Defs.Wp(Beh.Spiral, 1, "风刃诀",   "旋转放出风刃，覆盖四面八方",          0xFFB8F0D8, 7,  2.20, 6, 300, 9,  1, 1.4, 30, 0, 0.30);
         Defs.BaseCount = Defs.W.Count;
+        string[] g0 = new string[] { "剑", "雷", "罡", "鸦", "冰", "玉", "拂", "藤", "钟", "印", "钱", "风" };
+        for (int i = 0; i < g0.Length; i++) { Defs.W[i].glyph = g0[i]; }
 
         // ---------- 10 种进化 ----------
         Defs.Evo(sword, Defs.PMight,  Defs.Wp(Beh.Shot,   0, "万剑诀",   "剑雨不绝、追魂索敌、无尽穿透",        0xFFE0F6FF, 22, 0.42, 4, 640, 11, 99, 1.6, 70, WF.Home, 0));
@@ -197,6 +200,9 @@ public class Defs {
         Defs.Fuse(thun, wind, Defs.Wp(Beh.Spiral, 3, "风雷引", "风雷相生：雷刃螺旋飞旋、穿透不绝",      0xFFC8B0FF, 26, 0.90, 10, 360, 12, 99, 1.6, 40, WF.Slow, 0));
         Defs.Fuse(crow, coin, Defs.Wp(Beh.Boom,   3, "赤金轮", "火铜合炼：烈焰金轮回旋，所过留火",      0xFFFFA040, 34, 1.10, 3, 420, 18, 99, 1.8, 60, WF.Burn, 0));
         Defs.Fuse(ice,  vine, Defs.Wp(Beh.Zone,   2, "霜藤结界", "冰木相济：寒藤结界冻住一切",          0xFFA0F0E0, 18, 1.40, 3, 0,   110,0, 4.5, 0,  WF.Slow | WF.Pull, 0));
+
+        string[] g1 = new string[] { "万", "劫", "刚", "乌", "冥", "星", "虚", "笼", "鼓", "翻", "引", "轮", "霜" };
+        for (int i = 0; i < g1.Length; i++) { Defs.W[Defs.BaseCount + i].glyph = g1[i]; }
 
         // ---------- 心法（被动） ----------
         Defs.P = new List<PDef>();
@@ -224,7 +230,7 @@ public class Defs {
         Defs.En("骷髅将", 75,  50,  13, 12, 3, 0.3, Defs.AiDash,   0xFFDCD8C8);
         Defs.En("石傀",   240, 30,  22, 20, 6, 0.8, Defs.AiTank,   0xFF8A8078);
         Defs.En("树妖",   380, 22,  24, 16, 8, 0.9, Defs.AiTree,   0xFF4A7A3A);
-        Defs.En("赤面山魈", 32000, 64, 46, 30, 0, 1.0, Defs.AiBoss, 0xFFC03030);
+        Defs.En("赤面山魈", 40000, 64, 46, 30, 0, 1.0, Defs.AiBoss, 0xFFC03030);
 
         // ---------- 角色 ----------
         Defs.C = new List<CDef>();

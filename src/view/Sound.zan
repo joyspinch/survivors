@@ -1,0 +1,294 @@
+using System;
+using System.IO;
+using System.Media;
+using System.Collections.Generic;
+
+namespace Svv;
+
+// 程序化合成的音效与配乐：启动时生成 WAV 到临时目录再加载。零外部素材。（改自《炸翻天》）
+public class Sound {
+    const int Rate = 22050;
+    static bool ok;
+    static bool muted;
+    static AudioClip sHit;
+    static AudioClip sKill;
+    static AudioClip sPick;
+    static AudioClip sLevel;
+    static AudioClip sChest;
+    static AudioClip sBoom;
+    static AudioClip sZap;
+    static AudioClip sHurt;
+    static AudioClip sWin;
+    static AudioClip sLose;
+    static AudioClip sButton;
+    static AudioClip sBoss;
+    static List<AudioClip> notes;
+    static AudioClip music;
+    static AudioVoice musicVoice;
+    static double musicGain = 0.30;
+    public static double sfxGain = 0.8;
+    static Rng rng;
+    static long lastHit;
+    static long lastPick;
+    static long lastKill;
+    static int pickStep;
+
+    public static void Init() {
+        if (Environment.GetEnvironmentVariable("SVV_MUTE") == "1") { Sound.muted = true; return; }
+        if (!Audio.Open()) { return; }
+        Sound.rng = new Rng(4242);
+        string dir = Path.Combine(Path.GetTempPath(), "yaochao-sfx-v1");
+        if (!Directory.Exists(dir)) { Directory.CreateDirectory(dir); }
+        Sound.sHit = Sound.Make(dir, "hit", Sound.Blip(520, 0.05, 0.35));
+        Sound.sKill = Sound.Make(dir, "kill", Sound.Thump(0.16));
+        Sound.sButton = Sound.Make(dir, "button", Sound.Blip(900, 0.06, 0.45));
+        Sound.sLevel = Sound.Make(dir, "level", Sound.Chord(new double[] { 523.25, 659.25, 783.99, 1046.5 }, 0.9, 0.05));
+        Sound.sChest = Sound.Make(dir, "chest", Sound.Ding(1568, 2093, 0.5));
+        Sound.sBoom = Sound.Make(dir, "boom", Sound.Boom(0.7));
+        Sound.sZap = Sound.Make(dir, "zap", Sound.Swish(0.12));
+        Sound.sHurt = Sound.Make(dir, "hurt", Sound.Thump(0.3));
+        Sound.sWin = Sound.Make(dir, "win", Sound.Chord(new double[] { 392, 523.25, 659.25, 783.99, 1046.5, 1318.5 }, 1.8, 0.09));
+        Sound.sLose = Sound.Make(dir, "lose", Sound.Chord(new double[] { 392, 349.2, 311.1, 261.6 }, 1.6, 0.22));
+        Sound.sBoss = Sound.Make(dir, "boss", Sound.Boom(1.4));
+        double[] scale = new double[] { 587.33, 659.25, 739.99, 880.0, 987.77, 1174.66, 1318.51, 1479.98 };
+        Sound.notes = new List<AudioClip>();
+        for (int i = 0; i < scale.Length; i = i + 1) {
+            Sound.notes.Add(Sound.Make(dir, "n" + Convert.ToString(i), Sound.Blip(scale[i], 0.07, 0.3)));
+        }
+        Sound.music = Sound.Make(dir, "music", Sound.Music());
+        Sound.ok = true;
+    }
+
+    static AudioClip Make(string dir, string name, float[] pcm) {
+        string path = Path.Combine(dir, name + ".wav");
+        File.WriteAllBytes(path, Sound.Wav(pcm));
+        return AudioClip.LoadWav(path);
+    }
+
+    static void P(AudioClip c, double gain) {
+        if (!Sound.ok || c == null || !c.IsValid()) { return; }
+        c.Play(gain * Sound.sfxGain, 0);
+    }
+    // 高频事件节流：命中/击杀/拾取在一帧里可能上百次
+    public static void Hit() { long t = Stopwatch.GetMilliseconds(); if (t - Sound.lastHit < 70) { return; } Sound.lastHit = t; Sound.P(Sound.sHit, 0.25); }
+    public static void Kill() { long t = Stopwatch.GetMilliseconds(); if (t - Sound.lastKill < 90) { return; } Sound.lastKill = t; Sound.P(Sound.sKill, 0.35); }
+    public static void Pick() {
+        if (!Sound.ok) { return; }
+        long t = Stopwatch.GetMilliseconds();
+        if (t - Sound.lastPick < 45) { return; }
+        if (t - Sound.lastPick > 600) { Sound.pickStep = 0; }
+        Sound.lastPick = t;
+        Sound.P(Sound.notes[Sound.pickStep % Sound.notes.Count], 0.4);
+        Sound.pickStep = Sound.pickStep + 1;
+    }
+    public static void Button() { Sound.P(Sound.sButton, 0.5); }
+    public static void Level() { Sound.P(Sound.sLevel, 0.6); }
+    public static void Chest() { Sound.P(Sound.sChest, 0.7); }
+    public static void Boom() { Sound.P(Sound.sBoom, 0.6); }
+    public static void Zap() { Sound.P(Sound.sZap, 0.4); }
+    public static void Hurt() { Sound.P(Sound.sHurt, 0.8); }
+    public static void Win() { Sound.P(Sound.sWin, 0.7); }
+    public static void Lose() { Sound.P(Sound.sLose, 0.7); }
+    public static void Boss() { Sound.P(Sound.sBoss, 1.0); }
+    public static void StartMusic() {
+        if (!Sound.ok || Sound.musicVoice != null) { return; }
+        Sound.musicVoice = Sound.music.PlayLooping(Sound.musicGain);
+    }
+    public static bool ToggleMute() {
+        Sound.muted = !Sound.muted;
+        if (Sound.ok) { Audio.SetVolume(Sound.muted ? 0.0 : 1.0); }
+        return Sound.muted;
+    }
+    public static bool Muted() { return Sound.muted; }
+
+    // ---------- 合成 ----------
+    static float[] Buf(double sec) { return new float[(int)(sec * Rate)]; }
+
+    static float[] Blip(double f, double sec, double amp) {
+        float[] b = Sound.Buf(sec);
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double env = Math.Exp(-t * 70);
+            b[i] = (float)(Math.Sin(2 * Math.PI * f * t) * env * amp);
+        }
+        return b;
+    }
+    static float[] Swish(double sec) {
+        float[] b = Sound.Buf(sec);
+        double lp = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double n = Sound.rng.Unit() * 2 - 1;
+            lp = lp + (n - lp) * 0.35;
+            double env = Math.Sin(Math.PI * t / sec);
+            b[i] = (float)((n - lp) * env * 0.5);
+        }
+        return b;
+    }
+    static float[] Thump(double sec) {
+        float[] b = Sound.Buf(sec);
+        double lp = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double f = 140 * Math.Exp(-t * 9) + 48;
+            double body = Math.Sin(2 * Math.PI * f * t) * Math.Exp(-t * 11);
+            double n = Sound.rng.Unit() * 2 - 1;
+            lp = lp + (n - lp) * 0.12;
+            double crack = lp * Math.Exp(-t * 30) * 1.6;
+            b[i] = (float)Sound.Tanh((body * 0.9 + crack) * 1.6) * 0.8f;
+        }
+        return b;
+    }
+    static float[] Boom(double sec) {
+        float[] b = Sound.Buf(sec);
+        double lp = 0;
+        double lp2 = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double n = Sound.rng.Unit() * 2 - 1;
+            lp = lp + (n - lp) * (0.06 + 0.3 * Math.Exp(-t * 12));
+            lp2 = lp2 + (lp - lp2) * 0.3;
+            double sub = Math.Sin(2 * Math.PI * (60 * Math.Exp(-t * 3) + 30) * t) * Math.Exp(-t * 5);
+            b[i] = (float)Sound.Tanh((lp2 * 3.2 * Math.Exp(-t * 4) + sub * 0.9) * 1.4) * 0.85f;
+        }
+        return b;
+    }
+    static float[] Ding(double f1, double f2, double sec) {
+        float[] b = Sound.Buf(sec);
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double t = (double)i / Rate;
+            double e1 = Math.Exp(-t * 14);
+            double t2 = t - 0.07;
+            double s = Math.Sin(2 * Math.PI * f1 * t) * e1;
+            if (t2 > 0) { s = s + Math.Sin(2 * Math.PI * f2 * t2) * Math.Exp(-t2 * 10); }
+            b[i] = (float)(s * 0.45);
+        }
+        return b;
+    }
+    static float[] Chord(double[] fs, double sec, double stagger) {
+        float[] b = Sound.Buf(sec);
+        for (int k = 0; k < fs.Length; k = k + 1) {
+            float[] p = Sound.Pluck(fs[k], sec, 0.42);
+            int off = (int)(stagger * k * Rate);
+            for (int i = 0; i + off < b.Length && i < p.Length; i = i + 1) { b[i + off] = b[i + off] + p[i] * 0.55f; }
+        }
+        return b;
+    }
+    // Karplus-Strong 拨弦（似古筝）
+    static float[] Pluck(double f, double sec, double amp) {
+        float[] b = Sound.Buf(sec);
+        int n = (int)(Rate / f);
+        if (n < 2) { n = 2; }
+        double[] ring = new double[n];
+        for (int i = 0; i < n; i = i + 1) { ring[i] = Sound.rng.Unit() * 2 - 1; }
+        int idx = 0;
+        double prev = 0;
+        for (int i = 0; i < b.Length; i = i + 1) {
+            double cur = ring[idx];
+            int nx = idx + 1;
+            if (nx >= n) { nx = 0; }
+            double v = 0.5 * (cur + ring[nx]) * 0.996;
+            ring[idx] = v;
+            idx = nx;
+            double outv = cur * 0.7 + prev * 0.3;
+            prev = cur;
+            double t = (double)i / Rate;
+            double attack = t < 0.004 ? t / 0.004 : 1.0;
+            b[i] = (float)(outv * amp * attack);
+        }
+        return b;
+    }
+
+    // 配乐：五声音阶的慢板古筝循环 + 低音
+    static float[] Music() {
+        double bpm = 104;
+        double beat = 60.0 / bpm;
+        int bars = 8;
+        double sec = bars * 4 * beat;
+        float[] b = Sound.Buf(sec);
+        double[] scale = new double[] { 146.83, 164.81, 185.0, 220.0, 246.94, 293.66, 329.63, 369.99, 440.0, 493.88, 587.33 };
+        int[] bass = new int[] { 0, 0, 3, 3, 4, 4, 0, 2 };
+        int[] mel = new int[] {
+            5, -1, 7, 8, 7, -1, 5, 6,
+            8, -1, 9, 8, 7, -1, -1, -1,
+            6, -1, 7, 6, 5, -1, 3, 4,
+            5, -1, -1, 4, 3, -1, -1, -1,
+            8, -1, 9, 10, 9, -1, 8, 7,
+            8, -1, 7, 6, 5, -1, 6, -1,
+            7, -1, 6, 5, 4, -1, 3, 2,
+            3, -1, 4, -1, 5, -1, -1, -1 };
+        for (int bar = 0; bar < bars; bar = bar + 1) {
+            double t0 = bar * 4 * beat;
+            float[] low = Sound.Pluck(scale[bass[bar]] / 2, 4 * beat, 0.5);
+            Sound.Mix(b, low, t0, 0.55);
+            float[] fifth = Sound.Pluck(scale[bass[bar] + 4 > 10 ? 10 : bass[bar] + 4] / 2, 3 * beat, 0.3);
+            Sound.Mix(b, fifth, t0 + 2 * beat, 0.4);
+            for (int s = 0; s < 8; s = s + 1) {
+                int m = mel[bar * 8 + s];
+                if (m < 0) { continue; }
+                double tt = t0 + s * beat / 2;
+                float[] p = Sound.Pluck(scale[m], 1.6, 0.42);
+                Sound.Mix(b, p, tt, 0.5);
+                // 轻微回声
+                Sound.Mix(b, p, tt + beat * 0.75, 0.16);
+            }
+        }
+        // 首尾淡接
+        int fade = Rate / 20;
+        for (int i = 0; i < fade; i = i + 1) {
+            double g = (double)i / fade;
+            b[i] = (float)(b[i] * g);
+            b[b.Length - 1 - i] = (float)(b[b.Length - 1 - i] * g);
+        }
+        return b;
+    }
+    static void Mix(float[] dst, float[] src, double at, double gain) {
+        int off = (int)(at * Rate);
+        for (int i = 0; i < src.Length; i = i + 1) {
+            int j = off + i;
+            if (j >= dst.Length) { j = j - dst.Length; }   // 循环回绕，保证无缝
+            if (j < 0 || j >= dst.Length) { continue; }
+            dst[j] = dst[j] + (float)(src[i] * gain);
+        }
+    }
+
+    static double Tanh(double x) {
+        if (x > 9) { return 1; }
+        if (x < -9) { return -1; }
+        double e = Math.Exp(2 * x);
+        return (e - 1) / (e + 1);
+    }
+
+    static byte[] Wav(float[] pcm) {
+        int n = pcm.Length;
+        byte[] d = new byte[44 + n * 2];
+        Sound.Str(d, 0, "RIFF");
+        Sound.I32(d, 4, 36 + n * 2);
+        Sound.Str(d, 8, "WAVE");
+        Sound.Str(d, 12, "fmt ");
+        Sound.I32(d, 16, 16);
+        Sound.I16(d, 20, 1);
+        Sound.I16(d, 22, 1);
+        Sound.I32(d, 24, Rate);
+        Sound.I32(d, 28, Rate * 2);
+        Sound.I16(d, 32, 2);
+        Sound.I16(d, 34, 16);
+        Sound.Str(d, 36, "data");
+        Sound.I32(d, 40, n * 2);
+        for (int i = 0; i < n; i = i + 1) {
+            double v = pcm[i];
+            if (v > 1) { v = 1; }
+            if (v < -1) { v = -1; }
+            int s = (int)(v * 32000);
+            d[44 + i * 2] = (byte)(s & 255);
+            d[45 + i * 2] = (byte)((s >> 8) & 255);
+        }
+        return d;
+    }
+    static void Str(byte[] d, int at, string s) { for (int i = 0; i < 4; i = i + 1) { d[at + i] = (byte)s[i]; } }
+    static void I32(byte[] d, int at, int v) {
+        d[at] = (byte)(v & 255); d[at + 1] = (byte)((v >> 8) & 255);
+        d[at + 2] = (byte)((v >> 16) & 255); d[at + 3] = (byte)((v >> 24) & 255);
+    }
+    static void I16(byte[] d, int at, int v) { d[at] = (byte)(v & 255); d[at + 1] = (byte)((v >> 8) & 255); }
+}

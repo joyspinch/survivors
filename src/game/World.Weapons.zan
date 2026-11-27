@@ -27,7 +27,7 @@ public partial class World {
     public int an;
     public double[] ax0; public double[] ay0; public double[] aang; public double[] arad; public double[] alife; public int[] acol;
     // ---- 飘字 ----
-    public const int NCap = 220;
+    public const int NCap = 60;
     public int nn;
     public double[] nx0; public double[] ny0; public double[] nval; public double[] nlife;
 
@@ -559,7 +559,7 @@ public partial class World {
         }
     }
     void DmgNum(double x, double y, double v) {
-        if (this.nn >= World.NCap) { return; }
+        if (this.nn >= World.NCap || this.rng.Unit() > 0.35) { return; }
         int k = this.nn; this.nn++;
         this.nx0[k] = x + this.rng.Between(-6, 6); this.ny0[k] = y; this.nval[k] = v; this.nlife[k] = 0.55;
     }

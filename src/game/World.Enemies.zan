@@ -15,7 +15,7 @@ public partial class World {
     static int[] poolType = new int[] { 0, 1, 2, 4, 3, 5, 6, 7, 8, 9 };
     static double[] poolFrom = new double[] { 0, 0, 1, 2, 4, 5, 7, 8, 10, 12 };
     static double[] poolTo = new double[] { 9, 11, 99, 99, 99, 99, 99, 99, 99, 99 };
-    static double[] poolW = new double[] { 5, 4, 2, 2, 2.5, 1.2, 2, 2, 1.2, 0.8 };
+    static double[] poolW = new double[] { 5, 4, 2, 2, 2.5, 1.2, 2, 2, 1.0, 0.5 };
 
     // 定时事件：秒数, 种类
     static double[] evTime = new double[] { 180, 300, 360, 540, 660, 780, 840, 900 };
@@ -28,7 +28,7 @@ public partial class World {
     }
 
     public double TargetAlive(double m) { return 14 + 11 * m + 1.5 * m * m; }
-    public double HpMul(double m) { return 1 + 0.10 * m + 0.018 * m * m; }
+    public double HpMul(double m) { return 1 + 0.10 * m + 0.022 * m * m; }
 
     void StepSpawner(double dt) {
         double m = this.time / 60.0;

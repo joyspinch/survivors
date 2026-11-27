@@ -36,11 +36,11 @@ public class Choice {
 // 一局的全部状态与逻辑。纯逻辑、无界面依赖：窗口版、无头仿真与基准测试共用这一份。
 // 实体按"数组结构"（SoA）存放，热路径零分配；碰撞走以玩家为中心的均匀网格。
 public partial class World {
-    public const int ECap = 6000;
-    public const int SCap = 4000;
+    public const int ECap = 8000;
+    public const int SCap = 6000;
     public const int BCap = 2000;
     public const int DCap = 3000;
-    public const int PCap = 20000;
+    public const int PCap = 24000;
     public const double FixedDt = 1.0 / 60.0;
 
     public Rng rng;
@@ -548,6 +548,16 @@ public partial class World {
 
     // ================= 掉落 =================
     public void Drop(double x, double y, int kind, double val) {
+        // 经验石过多时就近合并（同屏可读性 + 性能）
+        if (kind == World.DGem && this.dn > 260) {
+            int lim = this.dn > 12 ? 12 : this.dn;
+            for (int q = 1; q <= lim; q++) {
+                int j = this.dn - q;
+                if (this.dkind[j] != World.DGem || this.dpull[j]) { continue; }
+                double ox = this.dx[j] - x; double oy = this.dy[j] - y;
+                if (ox * ox + oy * oy < 110 * 110) { this.dval[j] += val; return; }
+            }
+        }
         if (this.dn >= World.DCap) {
             if (kind != World.DGem) { return; }
             // 满了：经验并入随机一颗

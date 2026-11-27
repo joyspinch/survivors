@@ -1,0 +1,384 @@
+using System;
+using System.Collections.Generic;
+using Gui;
+using Game.Graphics;
+using Game.Kit;
+
+namespace Svv;
+
+// 世界渲染：整层一个 SpriteBatch（单图集一次提交），少量闪电/横扫/声波走 Canvas 图元。
+// 妖物按屏幕 y 做桶排序（近大远小的遮挡关系），全程视锥裁剪。
+public class Render {
+    public SpriteBatch sb;
+    public int handle;
+    int[] arx; int[] ary; int[] arw; int[] arh;
+    public double camX;
+    public double camY;
+    double k;
+    double cx0;   // 世界原点对应的物理像素
+    double cy0;
+    double viewL; double viewR; double viewT; double viewB;   // 世界坐标可见范围
+    int[] bucketHead;
+    int[] bucketNext;
+    const int Buckets = 96;
+    Svv.Rng rng = new Svv.Rng(99);
+    public int lastSprites;
+    public double anim;
+
+    public Render() {
+        this.sb = SpriteBatch.Create(60000);
+        this.handle = Atlas.handle;
+        int n = Atlas.rx.Count;
+        this.arx = new int[n]; this.ary = new int[n]; this.arw = new int[n]; this.arh = new int[n];
+        for (int i = 0; i < n; i++) { this.arx[i] = Atlas.rx[i]; this.ary[i] = Atlas.ry[i]; this.arw[i] = Atlas.rw[i]; this.arh[i] = Atlas.rh[i]; }
+        this.bucketHead = new int[Render.Buckets];
+        this.bucketNext = new int[World.ECap];
+    }
+
+    // 以世界坐标 (x,y) 为中心画精灵；size 为世界单位下的宽（高按比例）
+    void S(int id, double x, double y, double size, double alpha) {
+        double w = size * this.k;
+        double h = w * this.arh[id] / this.arw[id];
+        double px = this.cx0 + x * this.k - w * 0.5;
+        double py = this.cy0 + y * this.k - h * 0.5;
+        int tint = -1;
+        if (alpha < 0.999) {
+            int a = (int)(alpha * 255);
+            if (a <= 0) { return; }
+            tint = (a << 24) | 0xFFFFFF;
+        }
+        this.sb.Add((float)px, (float)py, (float)w, (float)h, (float)this.arx[id], (float)this.ary[id], (float)this.arw[id], (float)this.arh[id], tint);
+    }
+    bool Vis(double x, double y, double r) {
+        return x + r > this.viewL && x - r < this.viewR && y + r > this.viewT && y - r < this.viewB;
+    }
+    public double SX(double x) { return this.cx0 + x * this.k; }
+    public double SY(double y) { return this.cy0 + y * this.k; }
+
+    public void Draw(Canvas c, World w, double dt) {
+        this.anim += dt;
+        this.k = G.k;
+        double sx = 0; double sy = 0;
+        if (w.shake > 0) { sx = this.rng.Between(-1, 1) * w.shake * 9; sy = this.rng.Between(-1, 1) * w.shake * 9; }
+        this.camX = w.px + sx;
+        this.camY = w.py + sy;
+        // 舞台中心（物理像素）
+        double scx = G.tx + (G.stageW * 0.5 - G.ox) * this.k;
+        double scy = G.ty + (G.stageH * 0.5 - G.oy) * this.k;
+        this.cx0 = scx - this.camX * this.k;
+        this.cy0 = scy - this.camY * this.k;
+        double hw = G.stageW * 0.5 + 40;
+        double hh = G.stageH * 0.5 + 40;
+        this.viewL = this.camX - hw; this.viewR = this.camX + hw; this.viewT = this.camY - hh; this.viewB = this.camY + hh;
+
+        this.sb.Begin();
+        this.Ground(w);
+        this.Zones(w);
+        this.Drops(w);
+        this.Falls(w, true);
+        this.Aura(w);
+        this.Enemies(w);
+        this.Player(w);
+        this.Orbits(w);
+        this.Shots(w);
+        this.Falls(w, false);
+        this.EShots(w);
+        this.Particles(w);
+        this.Numbers(w);
+        this.lastSprites = this.sb.Count();
+        this.sb.Draw(c, this.handle);
+        this.Primitives(c, w);
+    }
+
+    // CPU 兜底档：整屏纹理逐像素混合约占数毫秒，改为纯色底 + 装饰
+    public bool flatGround;
+    int x0f;
+    void Ground(World w) {
+        double T = 256;
+        if (this.flatGround) { x0f = 1; }
+        int x0 = (int)Math.Floor(this.viewL / T);
+        int x1 = (int)Math.Floor(this.viewR / T);
+        int y0 = (int)Math.Floor(this.viewT / T);
+        int y1 = (int)Math.Floor(this.viewB / T);
+        for (int ty = y0; ty <= y1 && x0f == 0; ty++) {
+            for (int tx = x0; tx <= x1; tx++) {
+                // 贴图左上角对齐格子，+1 像素消缝
+                double px = this.cx0 + tx * T * this.k;
+                double py = this.cy0 + ty * T * this.k;
+                int g = Atlas.ground;
+                double sz = T * this.k + 1;
+                this.sb.Add((float)px, (float)py, (float)sz, (float)sz, (float)this.arx[g], (float)this.ary[g], 256f, 256f, -1);
+            }
+        }
+        // 装饰：每 300 单位一格，哈希决定有无与种类
+        double C = 300;
+        int cx0 = (int)Math.Floor((this.viewL - 80) / C);
+        int cx1 = (int)Math.Floor((this.viewR + 80) / C);
+        int cy0 = (int)Math.Floor((this.viewT - 80) / C);
+        int cy1 = (int)Math.Floor((this.viewB + 80) / C);
+        for (int gy = cy0; gy <= cy1; gy++) {
+            for (int gx = cx0; gx <= cx1; gx++) {
+                int h = M.Hash(gx, gy, 7);
+                if (h % 100 > 62) { continue; }
+                int kind = (h >> 8) % 6;
+                double x = gx * C + ((h >> 4) % 200) + 50;
+                double y = gy * C + ((h >> 12) % 200) + 50;
+                double size = kind == 2 ? 150 : (kind == 4 ? 130 : 90);
+                this.S(Atlas.decor[kind], x, y, size * (0.8 + ((h >> 16) % 40) / 100.0), 1);
+            }
+        }
+    }
+
+    void Zones(World w) {
+        for (int z = 0; z < w.zn; z++) {
+            if (!this.Vis(w.zx[z], w.zy[z], w.zr[z])) { continue; }
+            int wid = w.zwid[z];
+            int spr = Atlas.zoneVine;
+            WDef d = Defs.W[wid];
+            if (d.elem == 3) { spr = Atlas.zoneFire; } else if (d.elem == 2) { spr = Atlas.zoneIce; }
+            double life = w.zlife[z] / w.zmax[z];
+            double a = life < 0.25 ? life * 4 : 1;
+            double grow = w.zmax[z] - w.zlife[z] < 0.2 ? (w.zmax[z] - w.zlife[z]) / 0.2 : 1;
+            this.S(spr, w.zx[z], w.zy[z], w.zr[z] * 2.1 * grow, a * 0.85);
+        }
+    }
+
+    void Drops(World w) {
+        double bob = Math.Sin(this.anim * 4);
+        for (int i = 0; i < w.dn; i++) {
+            double x = w.dx[i]; double y = w.dy[i];
+            if (!this.Vis(x, y, 20)) { continue; }
+            int k = w.dkind[i];
+            if (k == World.DGem) {
+                double v = w.dval[i];
+                int spr = v < 2 ? Atlas.gem[0] : (v < 10 ? Atlas.gem[1] : Atlas.gem[2]);
+                this.S(spr, x, y, v < 2 ? 18 : (v < 10 ? 22 : 30), 1);
+            } else if (k == World.DStone) { this.S(Atlas.stone, x, y + bob * 2, 20, 1); }
+            else if (k == World.DHeal) { this.S(Atlas.peach, x, y + bob * 2, 26, 1); }
+            else if (k == World.DMagnet) { this.S(Atlas.magnetOrb, x, y + bob * 2, 26, 1); }
+            else { this.S(Atlas.chest, x, y + bob * 3, 40, 1); }
+        }
+    }
+
+    void Falls(World w, bool tele) {
+        for (int f = 0; f < w.fn; f++) {
+            double x = w.fx0[f]; double y = w.fy0[f]; double r = w.fr[f];
+            if (!this.Vis(x, y, r * 2)) { continue; }
+            int spr = Defs.W[w.fwid[f]].IsEvo() ? Atlas.bigSeal : Atlas.seal;
+            if (w.fdelay[f] > 0) {
+                if (tele) { this.S(Atlas.tele, x, y, r * 2, 0.4 + 0.4 * Math.Sin(this.anim * 20)); }
+                else if (w.fdelay[f] < 0.35) {
+                    double t = w.fdelay[f] / 0.35;
+                    this.S(Atlas.shadow, x, y, r * 1.4 * (1 - t * 0.5), 0.8);
+                    this.S(spr, x, y - t * 260, r * (1.3 + t * 0.6), 1);
+                }
+            } else if (!tele) {
+                this.S(spr, x, y, r * 1.1, 0.85 * w.fshow[f] / 0.35);
+            }
+        }
+    }
+
+    void Aura(World w) {
+        for (int i = 0; i < w.weapons.Count; i++) {
+            WeaponInst wi = w.weapons[i];
+            WDef d = wi.Def();
+            if (d.beh != Beh.Aura) { continue; }
+            double r = w.WArea(wi);
+            double p = 0.75 + 0.15 * Math.Sin(this.anim * 3);
+            this.S(Atlas.auraGold, w.px, w.py, r * 2.05, p);
+            if (d.IsEvo()) { this.S(Atlas.auraWhite, w.px, w.py, r * 2.0 * (0.9 + 0.1 * Math.Sin(this.anim * 5)), 0.5); }
+        }
+    }
+
+    void Enemies(World w) {
+        for (int b = 0; b < Render.Buckets; b++) { this.bucketHead[b] = -1; }
+        double span = this.viewB - this.viewT + 200;
+        for (int i = 0; i < w.en; i++) {
+            if (w.edead[i]) { continue; }
+            double r = w.er[i] * 2;
+            if (!this.Vis(w.ex[i], w.ey[i], r)) { continue; }
+            int b = (int)((w.ey[i] - this.viewT + 100) / span * Render.Buckets);
+            if (b < 0) { b = 0; } else if (b >= Render.Buckets) { b = Render.Buckets - 1; }
+            this.bucketNext[i] = this.bucketHead[b];
+            this.bucketHead[b] = i;
+        }
+        for (int b = 0; b < Render.Buckets; b++) {
+            int i = this.bucketHead[b];
+            while (i >= 0) {
+                int t = w.etype[i];
+                double r = w.er[i];
+                double size = r * 2 * (t == Defs.EBoss ? 2.1 : (t >= Defs.EGolem ? 1.9 : 2.5));
+                double x = w.ex[i];
+                double y = w.ey[i];
+                // 行走起伏
+                double bob = Math.Sin(w.eanim[i] * 9) * r * 0.08;
+                if (t == Defs.EHop) { double h = Math.Sin(w.eanim[i] * 4.2); bob = h > 0 ? -h * r * 0.9 : 0; }
+                if (w.eelite[i]) { this.S(Atlas.eliteAura, x, y, size * 1.25, 0.65 + 0.25 * Math.Sin(this.anim * 6)); }
+                this.S(Atlas.shadow, x, y + r * 0.6, r * 2.4, 0.9);
+                if (t == Defs.EBoss && w.estate[i] == 1) {
+                    // 首领蓄势：冲撞预警线
+                    for (int s = 1; s < 9; s++) { this.S(Atlas.part[7], x + w.bossAimX * s * 55, y + w.bossAimY * s * 55, 22, 0.6); }
+                }
+                int spr = w.eflash[i] > 0.085 ? Atlas.enemyW[t] : Atlas.enemy[t];
+                this.S(spr, x, y + bob, size, 1);
+                i = this.bucketNext[i];
+            }
+        }
+    }
+
+    void Player(World w) {
+        double x = w.px; double y = w.py;
+        this.S(Atlas.playerRing, x, y + 10, 44, 0.7);
+        this.S(Atlas.shadow, x, y + 10, 30, 1);
+        double bob = w.moving ? Math.Abs(Math.Sin(this.anim * 10)) * -3 : Math.Sin(this.anim * 2) * 1;
+        bool flash = w.hurtFlash > 0 || (w.invuln > 0.6 && ((int)(this.anim * 16)) % 2 == 0);
+        int spr = flash ? Atlas.playerW[w.charId] : Atlas.player[w.charId];
+        this.S(spr, x, y - 8 + bob, 64, 1);
+    }
+
+    void Orbits(World w) {
+        for (int i = 0; i < w.weapons.Count; i++) {
+            WeaponInst wi = w.weapons[i];
+            WDef d = wi.Def();
+            if (d.beh != Beh.Orbit || !wi.active) { continue; }
+            int n = w.WCount(wi);
+            double rad = w.WArea(wi);
+            int spr = d.IsEvo() ? Atlas.star : Atlas.jade;
+            for (int q = 0; q < n; q++) {
+                double a = wi.ang + M.TAU * q / n;
+                double ox = w.px + Math.Cos(a) * rad;
+                double oy = w.py + Math.Sin(a) * rad;
+                this.S(spr, ox, oy, d.IsEvo() ? 40 : 32, 1);
+                // 拖尾
+                double a2 = a - 0.18;
+                this.S(spr, w.px + Math.Cos(a2) * rad, w.py + Math.Sin(a2) * rad, 24, 0.35);
+            }
+        }
+    }
+
+    int DirIndex(double vx, double vy) {
+        double a = Math.Atan2(vy, vx);
+        int d = (int)Math.Round(a / M.TAU * 16);
+        d = d % 16;
+        if (d < 0) { d += 16; }
+        return d;
+    }
+
+    void Shots(World w) {
+        for (int s = 0; s < w.sn; s++) {
+            double x = w.sx[s]; double y = w.sy[s];
+            if (!this.Vis(x, y, 40)) { continue; }
+            int wid = w.swid[s];
+            WDef d = Defs.W[wid];
+            double r = w.sr[s];
+            int b = d.beh;
+            int base0 = d.IsEvo() ? d.evoFrom : wid;
+            if (b == Beh.Shot) {
+                int kind = d.IsEvo() ? Atlas.ShotHoly : Atlas.ShotSword;
+                this.S(Atlas.shotDir[kind * 16 + this.DirIndex(w.svx[s], w.svy[s])], x, y, 50, 1);
+            } else if (b == Beh.Nova) {
+                this.S(Atlas.shotDir[Atlas.ShotIce * 16 + this.DirIndex(w.svx[s], w.svy[s])], x, y, 40 + r, 1);
+            } else if (b == Beh.Spiral) {
+                int kind = d.IsFusion() ? Atlas.ShotThunder : Atlas.ShotWind;
+                this.S(Atlas.shotDir[kind * 16 + this.DirIndex(w.svx[s], w.svy[s])], x, y, 44 + r, 1);
+            } else if (b == Beh.Homing) {
+                this.S(d.IsEvo() ? Atlas.goldCrow : Atlas.fireball, x, y, r * 3.2, 1);
+            } else if (b == Beh.Boom) {
+                this.S(d.IsFusion() ? Atlas.fireWheel : Atlas.coin, x, y, r * (d.IsFusion() ? 3.2 : 2.4), 1);
+            } else {
+                this.S(Atlas.glowWhite, x, y, r * 3, 1);
+            }
+        }
+    }
+
+    void EShots(World w) {
+        for (int i = 0; i < w.bn; i++) {
+            if (!this.Vis(w.bx[i], w.by[i], 20)) { continue; }
+            this.S(Atlas.ebullet, w.bx[i], w.by[i], w.br[i] * 3.4, 1);
+        }
+    }
+
+    void Particles(World w) {
+        for (int p = 0; p < w.pn; p++) {
+            double x = w.qx[p]; double y = w.qy[p];
+            if (!this.Vis(x, y, 60)) { continue; }
+            int kind = w.qkind[p];
+            double t = w.qlife[p] / w.qmax[p];
+            if (kind == 8) {
+                this.S(Atlas.part[8], x, y, w.qsize[p] * 70 * (1.2 - t * 0.4), t * 0.55);
+            } else {
+                this.S(Atlas.part[kind], x, y, w.qsize[p] * 12, t);
+            }
+        }
+    }
+
+    void Numbers(World w) {
+        for (int n = 0; n < w.nn; n++) {
+            double x = w.nx0[n]; double y = w.ny0[n];
+            if (!this.Vis(x, y, 30)) { continue; }
+            int v = (int)Math.Round(w.nval[n]);
+            if (v < 1) { v = 1; }
+            double a = w.nlife[n] < 0.2 ? w.nlife[n] / 0.2 : 1;
+            double sz = v >= 100 ? 11 : 9;
+            string s = Convert.ToString(v);
+            double x0 = x - s.Length * sz * 0.4;
+            for (int i = 0; i < s.Length; i++) {
+                int dg = (int)s[i] - 48;
+                if (dg < 0 || dg > 9) { continue; }
+                this.S(Atlas.digit[dg], x0 + i * sz * 0.8, y, sz, a);
+            }
+        }
+    }
+
+    void Primitives(Canvas c, World w) {
+        // 闪电：每帧重新抖动的折线
+        for (int l = 0; l < w.ln; l++) {
+            double x0 = w.lx0[l]; double y0 = w.ly0[l]; double x1 = w.lx1[l]; double y1 = w.ly1[l];
+            double px = x0; double py = y0;
+            double dx = x1 - x0; double dy = y1 - y0;
+            double len = M.Len(dx, dy);
+            if (len < 1) { continue; }
+            double nx = -dy / len; double ny = dx / len;
+            int a = (int)(255 * Math.Min(1, w.llife[l] / 0.12));
+            int col = (a << 24) | (w.lcol[l] & 0xFFFFFF);
+            int core = (a << 24) | 0xFFFFFF;
+            for (int s = 1; s <= 6; s++) {
+                double t = s / 6.0;
+                double j = s == 6 ? 0 : this.rng.Between(-14, 14);
+                double qx = x0 + dx * t + nx * j;
+                double qy = y0 + dy * t + ny * j;
+                c.DrawLine((int)this.SX(px), (int)this.SY(py), (int)this.SX(qx), (int)this.SY(qy), col, G.S(5));
+                c.DrawLine((int)this.SX(px), (int)this.SY(py), (int)this.SX(qx), (int)this.SY(qy), core, G.S(2));
+                px = qx; py = qy;
+            }
+        }
+        // 横扫弧 / 爆炸环
+        for (int a = 0; a < w.an; a++) {
+            double t = w.alife[a] / 0.22;
+            int al = (int)((w.aang[a] < -50 ? 200 : 110) * Math.Min(1, t));
+            int col = (al << 24) | (w.acol[a] & 0xFFFFFF);
+            double r = w.arad[a];
+            if (w.aang[a] < -50) {
+                c.DrawCircle((int)this.SX(w.ax0[a]), (int)this.SY(w.ay0[a]), (int)(r * this.k * (1.2 - t * 0.2)), col, G.S(4));
+                continue;
+            }
+            double deg = w.aang[a] * 180 / Math.PI;
+            double sweep = (1 - t) * 60;
+            c.FillSector((int)this.SX(w.px), (int)this.SY(w.py), (int)(r * 0.62 * this.k), (int)(r * this.k), (int)(deg - 65 + sweep) + 90, (int)(deg + 65) + 90, col);
+        }
+        // 声波
+        for (int q = 0; q < w.wn; q++) {
+            double t = w.wrad[q] / w.wmax[q];
+            int al = (int)(220 * (1 - t));
+            c.DrawCircle((int)this.SX(w.wx[q]), (int)this.SY(w.wy[q]), (int)(w.wrad[q] * this.k), (al << 24) | 0xF0D890, G.S(6 * (1 - t) + 2));
+            c.DrawCircle((int)this.SX(w.wx[q]), (int)this.SY(w.wy[q]), (int)(w.wrad[q] * this.k * 0.9), ((al / 3) << 24) | 0xF0D890, G.S(3));
+        }
+        // 玩家血条
+        double bw = 40;
+        double frac = Math.Max(0, w.hp / w.maxHp);
+        int bx = (int)this.SX(w.px - bw / 2);
+        int by = (int)this.SY(w.py + 22);
+        c.FillRect(bx - 1, by - 1, (int)(bw * this.k) + 2, G.S(5) + 2, unchecked((int)0xC0000000));
+        c.FillRect(bx, by, (int)(bw * this.k * frac), G.S(5), frac > 0.35 ? unchecked((int)0xFFD84A3A) : unchecked((int)0xFFFF2020));
+    }
+}

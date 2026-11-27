@@ -1,0 +1,101 @@
+using System;
+using System.Collections.Generic;
+using Gui;
+using Game.Graphics;
+
+namespace Svv;
+
+// 位图字库：启动时（CPU 后端下）把字表里每个字烘成白色字形精灵，之后所有文字都走贴图批 + tint 着色。
+// 为什么：macOS 上 GL 后端的文字管线失效（字形图集纹理 "unloadable"，文字整段不显示），
+// 而贴图批在 GL 下正常——自绘位图字让 CPU/GL 两档画面一致。tint 为 0xAARRGGBB（两档实测一致）。
+public class Font {
+    public const int AW = 2048;
+    public const int AH = 2048;
+    public static bool ready;
+    public static int handle;
+    static Dictionary<string, int> index;
+    // [style*N + i]
+    static int[] gx; static int[] gy; static int[] gw; static int[] gh; static double[] adv;
+    static int n;
+    public static int[] BakeSize = new int[] { 26, 44 };   // 0 常规 1 粗体
+    public static int missing;
+    static SpriteBatch sb;
+
+    public static bool Build() {
+        Canvas c = new Canvas(Font.AW, Font.AH);
+        c.Clear(0);
+        List<string> chars = new List<string>();
+        for (int a = 32; a < 127; a++) { chars.Add(Convert.ToString((char)a)); }
+        List<string> cj = Txt.Chars(Charset.All);
+        for (int i = 0; i < cj.Count; i++) { chars.Add(cj[i]); }
+        Font.n = chars.Count;
+        Font.index = new Dictionary<string, int>();
+        Font.gx = new int[Font.n * 2]; Font.gy = new int[Font.n * 2]; Font.gw = new int[Font.n * 2]; Font.gh = new int[Font.n * 2];
+        Font.adv = new double[Font.n * 2];
+        int x = 0; int y = 0; int rowH = 0;
+        for (int st = 0; st < 2; st++) {
+            int size = Font.BakeSize[st];
+            int h = (int)(size * 1.45) + 4;
+            for (int i = 0; i < Font.n; i++) {
+                string ch = chars[i];
+                if (st == 0 && !Font.index.ContainsKey(ch)) { Font.index.Add(ch, i); }
+                double a = Canvas.MeasureText(ch, size) + (st == 1 ? size * 0.04 : 0);
+                int w = (int)Math.Ceiling(a) + 6;
+                if (x + w > Font.AW) { x = 0; y += rowH + 2; rowH = 0; }
+                if (st == 1) { c.DrawTextBold(x + 3, y + 2, ch, unchecked((int)0xFFFFFFFF), size); }
+                else { c.DrawText(x + 3, y + 2, ch, unchecked((int)0xFFFFFFFF), size); }
+                int k = st * Font.n + i;
+                Font.gx[k] = x; Font.gy[k] = y; Font.gw[k] = w; Font.gh[k] = h; Font.adv[k] = a;
+                x += w + 2;
+                if (h > rowH) { rowH = h; }
+            }
+            x = 0; y += rowH + 4; rowH = 0;
+        }
+        Font.handle = c.BakeSprite("svv_font", 0, 0, Font.AW, Math.Min(Font.AH, y + 4));
+        Font.sb = SpriteBatch.Create(512);
+        Font.ready = Font.handle > 0;
+        return Font.ready;
+    }
+
+    static int Style(bool bold) { return bold ? 1 : 0; }
+
+    // 物理像素宽度
+    public static double Measure(string s, double size, bool bold) {
+        if (s == null) { return 0; }
+        int st = Font.Style(bold);
+        double sc = size / Font.BakeSize[st];
+        double w = 0;
+        List<string> cs = Txt.Chars(s);
+        for (int i = 0; i < cs.Count; i++) {
+            int idx;
+            if (Font.index.TryGetValue(cs[i], out idx)) { w += Font.adv[st * Font.n + idx] * sc; }
+            else { w += size * 0.5; }
+        }
+        return w;
+    }
+
+    // (x, y) = 文字框左上（物理像素），与 Canvas.DrawText 的定位一致
+    public static void Draw(Canvas c, double x, double y, string s, int color, double size, bool bold) {
+        if (s == null || s == "" || ((color >> 24) & 255) == 0) { return; }
+        int st = Font.Style(bold);
+        double sc = size / Font.BakeSize[st];
+        List<string> cs = Txt.Chars(s);
+        Font.sb.Begin();
+        double cx = x;
+        for (int i = 0; i < cs.Count; i++) {
+            int idx;
+            if (!Font.index.TryGetValue(cs[i], out idx)) {
+                Font.missing++;
+                cx += size * 0.5;
+                continue;
+            }
+            int k = st * Font.n + idx;
+            if (cs[i] != " ") {
+                Font.sb.Add((float)(cx - 3 * sc), (float)(y - 2 * sc), (float)(Font.gw[k] * sc), (float)(Font.gh[k] * sc),
+                    (float)Font.gx[k], (float)Font.gy[k], (float)Font.gw[k], (float)Font.gh[k], color);
+            }
+            cx += Font.adv[k] * sc;
+        }
+        Font.sb.Draw(c, Font.handle);
+    }
+}
