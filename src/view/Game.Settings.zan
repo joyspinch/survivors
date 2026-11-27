@@ -1,0 +1,229 @@
+using System;
+using System.Collections.Generic;
+using Gui;
+using Game.Kit;
+using Game.Foundation.Gui;
+using Platform;
+
+namespace Svv;
+
+// 设置：显示模式 / 窗口尺寸 / 帧率上限 / 垂直同步 / 四路音量 / 粒子质量 / 渲染后端 / 语言 / 改键。
+// 全部持久化在 Platform.Settings（AppPaths/settings.json，原子写 + .bak）。
+public partial class Game {
+    public Settings settings;
+    public KeyRebind rebind;
+    public GuiHost host;
+    public int fpsCapWanted;            // 交给主循环的 FrameLimiter
+    int settingsBack = Game.SMenu;
+    string rebindMsg = "";
+
+    public static string[] Actions = new string[] { "up", "down", "left", "right", "pause", "reroll", "mute" };
+    static string[] ActZh = new string[] { "向上移动", "向下移动", "向左移动", "向右移动", "暂停", "刷新升级", "静音" };
+    static int[] FpsCaps = new int[] { 0, 30, 60, 120, 144 };
+
+    // 粒子质量：基准实测 GL ≈12k 同屏实体 60fps、CPU ≈1k → 自动档按后端选
+    public const int QAuto = 0;
+    public const int QHigh = 1;
+    public const int QMed = 2;
+    public const int QLow = 3;
+
+    public void InitSettings(GuiHost host, Settings s) {
+        this.host = host;
+        this.settings = s;
+        this.rebind = new KeyRebind(s, null);
+        this.rebind.reserved.Add(Vk.F11);
+        this.rebind.reserved.Add(114);   // F3 性能面板
+        this.ApplyAudio();
+        this.ApplyQuality();
+        this.fpsCapWanted = s.fpsCap;
+    }
+
+    public static void DefaultBindings(Settings s) {
+        s.DefaultBinding("up", Vk.W, Vk.Up);
+        s.DefaultBinding("down", Vk.S, Vk.Down);
+        s.DefaultBinding("left", Vk.A, Vk.Left);
+        s.DefaultBinding("right", Vk.D, Vk.Right);
+        s.DefaultBinding("pause", Vk.Letter("p"));
+        s.DefaultBinding("reroll", Vk.R);
+        s.DefaultBinding("mute", Vk.Letter("m"));
+    }
+
+    // 动作按住 / 本帧按下
+    public bool ActDown(string a) {
+        if (this.settings == null) { return false; }
+        List<int> ks = this.settings.Keys(a);
+        for (int i = 0; i < ks.Count; i++) { int k = ks[i]; if (k >= 0 && k < 512 && this.keys[k]) { return true; } }
+        return false;
+    }
+    public bool ActHit(string a) {
+        if (this.settings == null || this.keyHit < 0) { return false; }
+        List<int> ks = this.settings.Keys(a);
+        for (int i = 0; i < ks.Count; i++) { if (ks[i] == this.keyHit) { return true; } }
+        return false;
+    }
+
+    public void ApplyAudio() {
+        if (this.settings == null) { return; }
+        Sound.SetGains(this.settings.MusicGain(), this.settings.SfxGain());
+    }
+
+    public int Quality() {
+        int q = this.settings != null ? this.settings.GetInt("particleQuality", Game.QAuto) : Game.QAuto;
+        if (q == Game.QAuto) { q = Canvas.Backend() == "gl" ? Game.QHigh : Game.QLow; }
+        return q;
+    }
+    // 预算：CPU 档 60fps 总实体 ≈1k，减去峰值 ~520 妖物与弹体，粒子留 ~300；
+    // GL 满载机 ≈6k、空载 ≈12k，高档粒子上限 8000，中档 3000。
+    public void ApplyQuality() {
+        int q = this.Quality();
+        this.render.flatGround = q == Game.QLow;
+        if (this.world != null) { Game.QualityTo(this.world, q); }
+    }
+    public static void QualityTo(World w, int q) {
+        if (q == Game.QHigh) { w.partCap = 8000; w.partKeep = 1.0; w.numbers = true; }
+        else if (q == Game.QMed) { w.partCap = 3000; w.partKeep = 0.5; w.numbers = true; }
+        else { w.partCap = 300; w.partKeep = 0.2; w.numbers = false; }
+    }
+
+    public void OpenSettings(int back) {
+        this.settingsBack = back;
+        this.rebindMsg = "";
+        this.Go(Game.SSettings);
+    }
+
+    public void SaveSettings() {
+        if (this.settings != null && !this.settings.Save()) { Console.WriteLine("[settings] save failed: " + this.settings.lastError); }
+    }
+
+    // 键盘事件优先喂给改键
+    public bool FeedRebind(int code) {
+        if (this.rebind == null || !this.rebind.Listening()) { return false; }
+        int r = this.rebind.Feed(code);
+        if (r == KeyRebind.Bound && this.rebind.conflicts.Count > 0) { this.rebindMsg = KeyNames.Display(code) + " ⇄ " + this.ActName(this.rebind.conflicts[0]); }
+        else if (r == KeyRebind.Rejected) { this.rebindMsg = KeyNames.Display(code) + " ×"; }
+        else { this.rebindMsg = ""; }
+        return true;
+    }
+
+    string ActName(string a) {
+        for (int i = 0; i < Game.Actions.Length; i++) { if (Game.Actions[i] == a) { return Tx.T("act." + a, Game.ActZh[i]); } }
+        return a;
+    }
+
+    // 一行 "< 值 >" 选项：返回 -1 / 0 / +1
+    int Option(double x, double y, double w, string label, string val) {
+        G.TextL(x, y + 17, label, unchecked((int)0xFFD8CCB0), 17, false);
+        double bx = x + w - 250;
+        int r = 0;
+        if (this.Button(bx, y, 40, 34, "<", true)) { r = -1; }
+        G.TextC(bx + 125, y + 17, val, unchecked((int)0xFFF4E8CC), 17, true);
+        if (this.Button(bx + 210, y, 40, 34, ">", true)) { r = 1; }
+        return r;
+    }
+    static int Wrap(int v, int n) { v = v % n; if (v < 0) { v += n; } return v; }
+    static string Pct(double v) { return Convert.ToString((int)Math.Round(v * 100)) + "%"; }
+
+    void DrawSettings(Canvas c) {
+        this.InkBackdrop();
+        Settings s = this.settings;
+        if (s == null) { this.Go(this.settingsBack); return; }
+        G.TextShadowC(640, 46, Tx.T("set.title", "设 置"), unchecked((int)0xFFF4E8CC), 36, unchecked((int)0xC0000000), 3);
+        bool changed = false;
+        // ---------- 左：显示 / 画面 / 语言 ----------
+        double lx = 60; double lw = 560;
+        this.Panel(lx - 20, 80, lw + 40, 560);
+        G.TextL(lx, 108, Tx.T("set.display", "显示"), unchecked((int)0xFFD8B26A), 20, true);
+        int mode = s.windowMode == Display.Windowed ? 0 : 1;
+        int d = this.Option(lx, 128, lw, Tx.T("set.mode", "显示模式"), mode == 0 ? Tx.T("set.windowed", "窗口") : Tx.T("set.borderless", "无边框全屏"));
+        if (d != 0 && this.host != null) {
+            int want = mode == 0 ? Display.Borderless : Display.Windowed;
+            s.windowMode = Display.SetMode(this.host, want, s.width, s.height, s.monitor);
+            changed = true;
+        }
+        List<VideoMode> sizes = Display.WindowSizes(s.monitor);
+        int si = 0;
+        for (int i = 0; i < sizes.Count; i++) { if (sizes[i].width == s.width && sizes[i].height == s.height) { si = i; } }
+        string sizeLabel = Convert.ToString(s.width) + "×" + Convert.ToString(s.height);
+        d = this.Option(lx, 170, lw, Tx.T("set.res", "窗口尺寸"), sizeLabel);
+        if (d != 0 && sizes.Count > 0) {
+            // 列表按尺寸降序：">" = 更大
+            si = Game.Wrap(si - d, sizes.Count);
+            s.width = sizes[si].width; s.height = sizes[si].height;
+            if (this.host != null && s.windowMode == Display.Windowed) { Display.SetMode(this.host, Display.Windowed, s.width, s.height, s.monitor); }
+            changed = true;
+        }
+        int fi = 0;
+        for (int i = 0; i < Game.FpsCaps.Length; i++) { if (Game.FpsCaps[i] == s.fpsCap) { fi = i; } }
+        d = this.Option(lx, 212, lw, Tx.T("set.fps", "帧率上限"), s.fpsCap == 0 ? Tx.T("set.unlimited", "跟随显示器") : Convert.ToString(s.fpsCap));
+        if (d != 0) { fi = Game.Wrap(fi + d, Game.FpsCaps.Length); s.fpsCap = Game.FpsCaps[fi]; this.fpsCapWanted = s.fpsCap; changed = true; }
+        d = this.Option(lx, 254, lw, Tx.T("set.vsync", "垂直同步") + " " + Tx.T("set.vsyncnote", "（由驱动控制）"), s.vsync ? Tx.T("set.on", "开") : Tx.T("set.off", "关"));
+        if (d != 0) { s.vsync = !s.vsync; changed = true; }
+
+        G.TextL(lx, 318, Tx.T("set.gfx", "画面"), unchecked((int)0xFFD8B26A), 20, true);
+        int q = s.GetInt("particleQuality", Game.QAuto);
+        string[] qn = new string[] { Tx.T("set.auto", "自动"), Tx.T("set.high", "高"), Tx.T("set.medium", "中"), Tx.T("set.low", "低") };
+        string qv = qn[q];
+        if (q == Game.QAuto) { qv = qv + " · " + qn[this.Quality()]; }
+        d = this.Option(lx, 338, lw, Tx.T("set.quality", "粒子质量"), qv);
+        if (d != 0) { s.SetInt("particleQuality", Game.Wrap(q + d, 4)); this.ApplyQuality(); changed = true; }
+        int be = s.GetInt("backend", 1);
+        d = this.Option(lx, 380, lw, Tx.T("set.backend", "渲染后端") + " " + Tx.T("set.restart", "（重启生效）"), be == 1 ? "GPU (GL)" : "CPU");
+        if (d != 0) { s.SetInt("backend", 1 - be); changed = true; }
+        G.TextL(lx, 434, "当前 " + Canvas.Backend() + "：GL ≈12k 同屏实体 60fps · CPU ≈1k", unchecked((int)0xFF8A8070), 14, false);
+
+        G.TextL(lx, 478, Tx.T("set.lang", "语言 / Language"), unchecked((int)0xFFD8B26A), 20, true);
+        string lang = s.language == null ? "" : s.language;
+        d = this.Option(lx, 498, lw, "", lang == "en" ? "English" : "简体中文");
+        if (d != 0) { s.language = lang == "en" ? "" : "en"; Loc.SetLanguage(s.language); changed = true; }
+        G.TextL(lx, 550, lang == "en" ? "English covers menus/settings only (content names pending)." : "英文目前只覆盖菜单与设置（法器/妖物名称待翻译）", unchecked((int)0xFF8A8070), 13, false);
+
+        // ---------- 右：声音 / 按键 ----------
+        double rx = 680; double rw = 540;
+        this.Panel(rx - 20, 80, rw + 40, 560);
+        G.TextL(rx, 108, Tx.T("set.audio", "声音"), unchecked((int)0xFFD8B26A), 20, true);
+        double[] vols = new double[] { s.master, s.music, s.sfx, s.voice };
+        string[] vk = new string[] { "set.master", "set.music", "set.sfx", "set.voice" };
+        string[] vz = new string[] { "总音量", "音乐", "音效", "语音（暂无）" };
+        for (int i = 0; i < 4; i++) {
+            d = this.Option(rx, 128 + i * 40, rw, Tx.T(vk[i], vz[i]), Game.Pct(vols[i]));
+            if (d != 0) {
+                double v = Math.Max(0, Math.Min(1, Math.Round((vols[i] + d * 0.1) * 10) / 10));
+                if (i == 0) { s.master = v; } else if (i == 1) { s.music = v; } else if (i == 2) { s.sfx = v; } else { s.voice = v; }
+                this.ApplyAudio();
+                changed = true;
+            }
+        }
+        d = this.Option(rx, 288, rw, Tx.T("set.mute", "静音"), s.muted ? Tx.T("set.on", "开") : Tx.T("set.off", "关"));
+        if (d != 0) { s.muted = !s.muted; this.ApplyAudio(); changed = true; }
+
+        G.TextL(rx, 348, Tx.T("set.keys", "按键"), unchecked((int)0xFFD8B26A), 20, true);
+        for (int i = 0; i < Game.Actions.Length; i++) {
+            string a = Game.Actions[i];
+            double y = 366 + i * 34;
+            G.TextL(rx, y + 15, this.ActName(a), unchecked((int)0xFFD8CCB0), 16, false);
+            List<int> ks = s.Keys(a);
+            for (int slot = 0; slot < 2; slot++) {
+                bool listening = this.rebind.Listening() && this.rebind.action == a && this.rebind.slot == slot;
+                string kn = slot < ks.Count ? KeyNames.Display(ks[slot]) : "—";
+                if (listening) { kn = "…"; }
+                if (this.Button(rx + 220 + slot * 160, y, 150, 30, kn, true)) { this.rebind.Begin(a, slot); this.rebindMsg = ""; }
+            }
+        }
+        string hint = this.rebind.Listening() ? Tx.T("set.press", "按下新按键…（Esc 取消）") : this.rebindMsg;
+        G.TextL(rx, 620, hint, unchecked((int)0xFFFFD870), 15, false);
+
+        if (this.Button(40, 660, 160, 44, Tx.T("set.back", "返 回"), true) || (this.keyHit == 27 && !this.rebind.Listening())) {
+            this.SaveSettings();
+            this.Go(this.settingsBack);
+            return;
+        }
+        if (this.Button(1060, 660, 180, 44, Tx.T("set.defaults", "恢复默认"), true)) {
+            s.ResetAll();
+            if (this.host != null) { s.windowMode = Display.SetMode(this.host, s.windowMode, s.width, s.height, s.monitor); }
+            Loc.SetLanguage(s.language);
+            this.ApplyAudio(); this.ApplyQuality(); this.fpsCapWanted = s.fpsCap;
+            changed = true;
+        }
+        if (changed) { this.SaveSettings(); }
+    }
+}

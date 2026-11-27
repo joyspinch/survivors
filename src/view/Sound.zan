@@ -100,6 +100,12 @@ public class Sound {
         return Sound.muted;
     }
     public static bool Muted() { return Sound.muted; }
+    // 设置菜单的四路音量（master×分路，已含静音）。语音路本作暂无内容。
+    public static void SetGains(double music, double sfx) {
+        Sound.musicGain = 0.30 * music;
+        Sound.sfxGain = 0.8 * sfx;
+        if (Sound.musicVoice != null) { Sound.musicVoice.SetGain(Sound.musicGain); }
+    }
 
     // ---------- 合成 ----------
     static float[] Buf(double sec) { return new float[(int)(sec * Rate)]; }

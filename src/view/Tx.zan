@@ -1,0 +1,34 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using Platform;
+
+namespace Svv;
+
+// 界面文案本地化：源语言（简体中文）写在代码里，其他语言走 Platform.Loc 语言包。
+// 语言包在 LangPacks 里以内嵌 JSON 维护，启动时写到 AppPaths.Cache()/lang/ 再交给 Loc（Lang 只读磁盘）。
+// 现状：菜单/设置/暂停/结算标签已覆盖英文；法器/妖物/角色名与描述尚未翻译（见 DESIGN.md 上架清单）。
+public class Tx {
+    public static void Init(string code) {
+        string dir = Path.Combine(AppPaths.Cache(), "lang");
+        AppPaths.Ensure(dir);
+        File.WriteAllText(Path.Combine(dir, "en.json"), LangPacks.En);
+        Loc.InitDir(dir, code);
+    }
+    public static string T(string key, string zh) { return Loc.TOr(key, zh); }
+    public static string Code() { return Loc.Language(); }
+}
+
+public class LangPacks {
+    public static string En = "{"
+        + "\"menu.start\":\"BEGIN\",\"menu.meta\":\"CAVE ABODE · UPGRADES\",\"menu.settings\":\"SETTINGS\",\"menu.quit\":\"QUIT\","
+        + "\"pause.title\":\"PAUSED\",\"pause.resume\":\"RESUME\",\"pause.abandon\":\"ABANDON RUN\","
+        + "\"set.title\":\"SETTINGS\",\"set.display\":\"Display\",\"set.mode\":\"Window mode\",\"set.windowed\":\"Windowed\",\"set.borderless\":\"Fullscreen (borderless)\","
+        + "\"set.res\":\"Window size\",\"set.fps\":\"Frame cap\",\"set.unlimited\":\"Unlimited\",\"set.vsync\":\"VSync\",\"set.vsyncnote\":\"(driver-controlled)\","
+        + "\"set.audio\":\"Audio\",\"set.master\":\"Master\",\"set.music\":\"Music\",\"set.sfx\":\"Effects\",\"set.voice\":\"Voice\",\"set.mute\":\"Mute\","
+        + "\"set.gfx\":\"Graphics\",\"set.quality\":\"Particle quality\",\"set.auto\":\"Auto\",\"set.high\":\"High\",\"set.medium\":\"Medium\",\"set.low\":\"Low\","
+        + "\"set.backend\":\"Renderer\",\"set.restart\":\"(restart)\",\"set.lang\":\"Language\",\"set.keys\":\"Controls\",\"set.press\":\"Press a key... (Esc cancels)\","
+        + "\"set.defaults\":\"RESET ALL\",\"set.back\":\"BACK\",\"set.on\":\"On\",\"set.off\":\"Off\","
+        + "\"act.up\":\"Move up\",\"act.down\":\"Move down\",\"act.left\":\"Move left\",\"act.right\":\"Move right\",\"act.pause\":\"Pause\",\"act.reroll\":\"Reroll\",\"act.mute\":\"Mute\""
+        + "}";
+}

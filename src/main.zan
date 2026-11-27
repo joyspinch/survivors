@@ -121,6 +121,9 @@ public class Loop : IGuiHostLoop {
     double nextShotT;
     int frames;
 
+    Settings settings;
+    FrameLimiter limiter;
+    bool automation;
     Canvas off;
     int offW;
     int offH;
@@ -142,8 +145,15 @@ public class Loop : IGuiHostLoop {
         Defs.Init();
         if (!Atlas.Build()) { Console.WriteLine("atlas bake failed"); }
         if (!Font.Build()) { Console.WriteLine("font bake failed"); }
+        // 设置（AppPaths/settings.json；SVV_SAVE_DIR 时放那里，测试不碰真实设置）
+        string sd = Environment.GetEnvironmentVariable("SVV_SAVE_DIR");
+        this.settings = new Settings(sd != null && sd != "" ? System.IO.Path.Combine(sd, "settings.json") : AppPaths.SettingsFile());
+        Game.DefaultBindings(this.settings);
+        this.settings.Load();
+        Tx.Init(this.settings.language);
         string gl = Environment.GetEnvironmentVariable("SVV_GL");
-        // 默认走 GPU（GL）后端：同屏上限约为 CPU 软光栅的 10 倍；SVV_GL=0 强制 CPU 兜底
+        if (gl == null || gl == "") { gl = this.settings.GetInt("backend", 1) == 1 ? "1" : "0"; }
+        // 默认走 GPU（GL）后端：同屏上限约为 CPU 软光栅的 10 倍；SVV_GL=0 或设置里选 CPU 走兜底
         if (gl == "0") {
             Canvas.SetBackend(0);
             Console.WriteLine("SetBackend(0) backend=" + Canvas.Backend());
@@ -153,7 +163,8 @@ public class Loop : IGuiHostLoop {
         }
         if (this.offW > 0) { this.off = new Canvas(this.offW, this.offH); Console.WriteLine("offscreen " + Convert.ToString(this.offW) + "x" + Convert.ToString(this.offH) + " backend=" + Canvas.Backend()); }
         this.game = new Game();
-        this.game.render.flatGround = Canvas.Backend() != "gl" || Environment.GetEnvironmentVariable("SVV_FLAT") == "1";
+        this.game.InitSettings(host, this.settings);
+        this.limiter = new FrameLimiter(this.settings.fpsCap);
         this.startMs = Stopwatch.GetMilliseconds();
         string b = Environment.GetEnvironmentVariable("SVV_BENCH");
         if (b != null && b != "") {
@@ -161,6 +172,8 @@ public class Loop : IGuiHostLoop {
             this.bench.offscreen = this.off != null;
             this.game.NewRun(0);
             this.game.world.noSpawn = true;
+            Game.QualityTo(this.game.world, Game.QHigh);   // 基准恒用满特效
+            this.game.render.flatGround = Canvas.Backend() != "gl" || Environment.GetEnvironmentVariable("SVV_FLAT") == "1";
             this.game.showPerf = true;
             Console.WriteLine("BENCH start backend=" + Canvas.Backend());
         }
@@ -174,15 +187,21 @@ public class Loop : IGuiHostLoop {
             this.game.speed = ap != null && ap != "" ? Convert.ToDouble(ap) : 6;
             if (this.tourDir != "") { this.game.speed = 5; }
         }
+        this.automation = this.bench != null || this.off != null || this.game.autoPilot;
+        // 窗口模式按设置应用（自动化不动窗口）
+        if (!this.automation) { this.settings.windowMode = Display.Apply(host, this.settings); }
     }
 
     public void Event(GuiHost host, int kind, int code) {
         Game g = this.game;
         if (kind == 2 && code == 0) { g.clicked = true; }
         else if (kind == 4) {
+            if (g.FeedRebind(code)) { return; }   // 改键监听中：键只喂给改键
             g.KeyDown(code);
-            if (code == 77) { Sound.ToggleMute(); }
+            List<int> mk = this.settings.Keys("mute");
+            if (mk.Contains(code)) { this.settings.muted = !this.settings.muted; g.ApplyAudio(); g.SaveSettings(); }
             if (code == 114) { g.showPerf = !g.showPerf; }
+            if (code == Vk.F11 && !this.automation) { this.settings.windowMode = Display.Toggle(host); g.SaveSettings(); }
             if (code == 27 && g.state == Game.SMenu) { host.RequestStop(); }
         } else if (kind == 5) { g.KeyUp(code); }
         else if (kind == 9) { for (int i = 0; i < g.keys.Length; i++) { g.keys[i] = false; } }
@@ -192,6 +211,11 @@ public class Loop : IGuiHostLoop {
 
     public void Update(GuiHost host, int dt) {
         Game g = this.game;
+        if (!this.automation) {
+            if (this.limiter.fps != g.fpsCapWanted) { this.limiter.SetTarget(g.fpsCapWanted); }
+            this.limiter.Wait();
+            Display.Update(host);
+        }
         g.mx = G.MouseX(host.MouseX());
         g.my = G.MouseY(host.MouseY());
         long now = Stopwatch.GetMicroseconds();
@@ -245,7 +269,8 @@ public class Loop : IGuiHostLoop {
         Game g = this.game;
         if (this.tourStep == 0 && this.frames > 20) { this.Shot("01-menu"); this.tourStep = 1; g.Go(Game.SSelect); g.autoPilot = false; return; }
         if (this.tourStep == 1 && this.frames > 30) { this.Shot("02-select"); this.tourStep = 2; g.Go(Game.SMeta); return; }
-        if (this.tourStep == 2 && this.frames > 40) { this.Shot("03-meta"); this.tourStep = 3; g.autoPilot = true; g.Go(Game.SMenu); return; }
+        if (this.tourStep == 2 && this.frames > 40) { this.Shot("03-meta"); this.tourStep = 20; g.OpenSettings(Game.SMenu); return; }
+        if (this.tourStep == 20 && this.frames > 50) { this.Shot("03b-settings"); this.tourStep = 3; g.autoPilot = true; g.Go(Game.SMenu); return; }
         if (this.tourStep < 3 || g.world == null) { return; }
         World w = g.world;
         if (g.state == Game.SLevel && !this.firstLevelShot && w.level >= 3 && g.stateTime > 0.08) { this.firstLevelShot = true; this.Shot("05-levelup"); }
@@ -285,7 +310,7 @@ public class Loop : IGuiHostLoop {
         // 真窗口截图（异步）：静态界面用来核对实际上屏像素
         string ws = Environment.GetEnvironmentVariable("SVV_WINSHOT");
         if (ws != null && ws != "") {
-            if (this.frames == 30) { string st = Environment.GetEnvironmentVariable("SVV_WINSHOT_STATE"); if (st == "select") { g.Go(Game.SSelect); } }
+            if (this.frames == 30) { string st = Environment.GetEnvironmentVariable("SVV_WINSHOT_STATE"); if (st == "select") { g.Go(Game.SSelect); } else if (st == "settings") { g.OpenSettings(Game.SMenu); } }
             if (this.frames == 120) { Snap.Window(ws); }
             if (this.frames == 220) { host.RequestStop(); }
         }

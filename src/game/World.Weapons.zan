@@ -515,8 +515,14 @@ public partial class World {
 
     // ================= 特效 =================
     // 粒子 kind：0 墨点 1 火星 2 金 3 冰 4 雷 5 青 6 白 7 血 8 墨晕(大)
+    // 画质：partCap 同屏粒子上限、partKeep 生成保留率（设置菜单"粒子质量"）、numbers 伤害飘字开关
+    public int partCap = World.PCap;
+    public double partKeep = 1.0;
+    public bool numbers = true;
+    Rng fxRng = new Rng(4711);
     public void Particle(double x, double y, double vx, double vy, double life, double size, int kind, double drag) {
-        if (!this.fx || this.pn >= World.PCap) { return; }
+        if (!this.fx || this.pn >= World.PCap || this.pn >= this.partCap) { return; }
+        if (this.partKeep < 1.0 && this.fxRng.Unit() > this.partKeep) { return; }
         int p = this.pn; this.pn++;
         this.qx[p] = x; this.qy[p] = y; this.qvx[p] = vx; this.qvy[p] = vy; this.qlife[p] = life; this.qmax[p] = life;
         this.qsize[p] = size; this.qkind[p] = kind; this.qdrag[p] = drag;
@@ -559,7 +565,7 @@ public partial class World {
         }
     }
     void DmgNum(double x, double y, double v) {
-        if (this.nn >= World.NCap || this.rng.Unit() > 0.35) { return; }
+        if (!this.numbers || this.nn >= World.NCap || this.fxRng.Unit() > 0.35) { return; }
         int k = this.nn; this.nn++;
         this.nx0[k] = x + this.rng.Between(-6, 6); this.ny0[k] = y; this.nval[k] = v; this.nlife[k] = 0.55;
     }
