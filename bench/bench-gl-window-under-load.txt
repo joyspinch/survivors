@@ -1,0 +1,9 @@
+BENCH backend=gl window canvas=1280x720 label=gl-window-v3
+  total=500 (敌 125 / 弹 75 / 粒子 296)  逻辑 0ms  渲染提交 0.1ms  帧间隔 avg 16.7ms p95 16.8ms  ≈60fps
+  total=1000 (敌 250 / 弹 148 / 粒子 589)  逻辑 0ms  渲染提交 0.2ms  帧间隔 avg 16.7ms p95 16.8ms  ≈60fps
+  total=2000 (敌 500 / 弹 291 / 粒子 1170)  逻辑 0.1ms  渲染提交 0.2ms  帧间隔 avg 16.7ms p95 16.9ms  ≈60fps
+  total=3000 (敌 750 / 弹 444 / 粒子 1773)  逻辑 0.1ms  渲染提交 0.3ms  帧间隔 avg 16.7ms p95 17ms  ≈60fps
+  total=4000 (敌 1000 / 弹 597 / 粒子 2375)  逻辑 0.2ms  渲染提交 0.4ms  帧间隔 avg 16.7ms p95 17.1ms  ≈60fps
+  total=6000 (敌 1500 / 弹 892 / 粒子 3481)  逻辑 0.4ms  渲染提交 0.5ms  帧间隔 avg 16.7ms p95 17.4ms  ≈60fps
+  total=8000 (敌 2000 / 弹 1195 / 粒子 4729)  逻辑 0.5ms  渲染提交 0.6ms  帧间隔 avg 18.7ms p95 23.4ms  ≈53.6fps
+  total=12000 (敌 3000 / 弹 1770 / 粒子 6987)  逻辑 1.4ms  渲染提交 0.9ms  帧间隔 avg 29ms p95 33.5ms  ≈34.4fps
