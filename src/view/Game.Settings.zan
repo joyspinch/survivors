@@ -212,7 +212,7 @@ public partial class Game {
         string hint = this.rebind.Listening() ? Tx.T("set.press", "按下新按键…（Esc 取消）") : this.rebindMsg;
         G.TextL(rx, 620, hint, unchecked((int)0xFFFFD870), 15, false);
 
-        if (this.Button(40, 660, 160, 44, Tx.T("set.back", "返 回"), true) || (this.keyHit == 27 && !this.rebind.Listening())) {
+        if (this.Button(40, 660, 160, 44, Tx.T("set.back", "返 回"), true) || (this.BackHit() && !this.rebind.Listening())) {
             this.SaveSettings();
             this.Go(this.settingsBack);
             return;

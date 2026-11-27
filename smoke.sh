@@ -10,6 +10,7 @@ mkdir -p build
 "$ZAN_HOME/build/zanc" tests/smoke.zan src/game --auto-stdlib --package-project "$ZAN_HOME" -o build/smoke 2>&1 | grep -v -E "$FILTER" || true
 "$ZAN_HOME/build/zanc" tests/save.zan src/game src/view/Profile.zan "$COMMON/platform/src" --auto-stdlib --package-project "$ZAN_HOME" -o build/savetest 2>&1 | grep -v -E "$FILTER" || true
 "$ZAN_HOME/build/zanc" tests/ach.zan src/game src/view/Achievements.zan "$COMMON/steam/src" --auto-stdlib --package-project "$ZAN_HOME" -o build/achtest 2>&1 | grep -v -E "$FILTER" || true
+"$ZAN_HOME/build/zanc" tests/headless.zan src/game src/view "$COMMON/platform/src" "$COMMON/steam/src" "$COMMON/input/src" --auto-stdlib --package-project "$ZAN_HOME" -o build/headless 2>&1 | grep -v -E "$FILTER" || true
 ./build.sh >/dev/null || { echo "build failed"; exit 1; }
 rc=0
 ./build/smoke | tee build/smoke-logic.log | tail -8
@@ -18,6 +19,9 @@ grep -q "SMOKE LOGIC PASS" build/smoke-logic.log || rc=1
 grep -q "SAVE TEST PASS" build/savetest.log || rc=1
 ./build/achtest | tail -1 | tee build/achtest.log
 grep -q "ACH TEST PASS" build/achtest.log || rc=1
+# 无窗口界面测试（不经 GuiHost，锁屏也能跑）：虚拟手柄走菜单/选角/摇杆/升级/暂停/设置
+timeout 180 ./build/headless 2>/dev/null | tail -1 | tee build/headless.log
+grep -q "HEADLESS PASS" build/headless.log || rc=1
 TMP=$(mktemp -d)
 for be in 0 1; do
   out=$(SVV_GL=$be SVV_OFFSCREEN=1280x720 SVV_SMOKE=${SMOKE_SEC:-90} SVV_MUTE=1 SVV_SAVE_DIR="$TMP" ./build/survivors 2>&1 | grep -E "SMOKE (PASS|FAIL)")

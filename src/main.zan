@@ -7,6 +7,7 @@ using Game.Graphics;
 using Game.Foundation.Gui;
 using Svv;
 using Platform;
+using Pad;
 using Steam;
 
 public delegate void SvvPushOverlayFn(int active);
@@ -169,6 +170,13 @@ public class Loop : IGuiHostLoop {
         this.game = new Game();
         this.game.InitSettings(host, this.settings);
         // Steam：库/客户端缺失时整体降级为空操作。AppID 待申请（0 = 读 steam_appid.txt / Steam 启动环境）
+        // 手柄：SVV_PADTEST=1 注入虚拟 Xbox 手柄跑自动脚本；否则自动选后端（mac GameController / XInput / evdev）
+        if (Environment.GetEnvironmentVariable("SVV_PADTEST") == "1") {
+            this.vpad = new VirtualBackend();
+            Pads.Init(this.vpad);
+            this.vpad.Connect(0, Layout.Xbox, "Virtual Xbox");
+        } else { Pads.Init(); }
+        Console.WriteLine("pad backend: " + Pads.BackendName());
         Steam.Steam.Init(Loop.SteamAppId);
         Achievements.InitSteam(this.game.meta);
         Game gg = this.game;
@@ -237,6 +245,8 @@ public class Loop : IGuiHostLoop {
         g.frameMs = sec * 1000;
         this.lastUs = now;
         if (sec > 0.05) { sec = 0.05; }
+        Pads.Update(sec);
+        if (this.vpad != null) { this.PadTest(host); }
         if (this.bench != null) {
             World w = g.world;
             w.moveX = Math.Cos(g.anim * 0.7); w.moveY = Math.Sin(g.anim * 0.7);
@@ -378,7 +388,76 @@ public class Loop : IGuiHostLoop {
     }
     bool stCheck;
 
-    public void Stop(GuiHost host) { Steam.Steam.Shutdown(); }
+    // ---- 手柄自动脚本：菜单 → 选角 → 摇杆移动 → 升级三选一 → Start 暂停 → B 返回 ----
+    VirtualBackend vpad;
+    int pt;          // 帧计数
+    int pphase;
+    int lastPh = -1;
+    int pressBtn = -1;
+    double px0;
+    int choiceBefore;
+    string pfail = "";
+    void Tap(int b) { this.vpad.Press(0, b); this.pressBtn = b; }
+    void PadTest(GuiHost host) {
+        Game g = this.game;
+        this.pt++;
+        if (this.pressBtn >= 0 && this.pt % 2 == 0) { this.vpad.Release(0, this.pressBtn); this.pressBtn = -1; return; }
+        if (this.pressBtn >= 0) { return; }
+        int ph = this.pphase;
+        if (ph != this.lastPh) { Console.WriteLine("  pad phase " + Convert.ToString(ph) + " frame=" + Convert.ToString(this.pt) + " state=" + Convert.ToString(g.state)); this.lastPh = ph; }
+        if (ph == 0 && this.pt > 20) { this.Tap(Btn.South); this.pphase = 1; }               // 第一次只亮出焦点
+        else if (ph == 1 && this.pt > 30) { this.Tap(Btn.South); this.pphase = 2; }          // 确认「开始修行」
+        else if (ph == 2 && this.pt > 40) {
+            if (g.state != Game.SSelect) { this.pfail = "menu→select state=" + Convert.ToString(g.state); this.pphase = 99; return; }
+            this.Tap(Btn.South); this.pphase = 3;                                            // 选第一个角色
+        }
+        else if (ph == 3 && this.pt > 50) {
+            if (g.state != Game.SPlay) { this.pfail = "select→play state=" + Convert.ToString(g.state); this.pphase = 99; return; }
+            g.speed = 4;
+            this.px0 = g.world.px;
+            this.vpad.SetAxis(0, Axis.LX, 0.9);                                              // 左摇杆向右
+            this.pphase = 4;
+        }
+        else if (ph == 4 && this.pt > 110) {
+            this.vpad.SetAxis(0, Axis.LX, 0.0);
+            double dx = g.world.px - this.px0;
+            if (dx < 40) { this.pfail = "stick moved only " + Convert.ToString(dx); this.pphase = 99; return; }
+            Console.WriteLine("  stick move dx=" + Convert.ToString((int)dx));
+            this.pphase = 5;
+        }
+        else if (ph == 5 && g.state == Game.SLevel && g.stateTime > 0.3) {
+            this.choiceBefore = g.world.weapons.Count * 100 + g.world.passiveCount + Achievements.Got(g.meta) * 0;
+            int lvSum = 0; for (int i = 0; i < g.world.weapons.Count; i++) { lvSum += g.world.weapons[i].lv; }
+            this.choiceBefore = lvSum * 1000 + g.world.weapons.Count * 100 + g.world.passiveCount;
+            this.Tap(Btn.South); this.pphase = 6;                                            // 焦点默认在第 1 张卡
+        }
+        else if (ph == 6 && this.pt % 2 == 1) {
+            if (g.state == Game.SLevel) { return; }
+            int lvSum = 0; for (int i = 0; i < g.world.weapons.Count; i++) { lvSum += g.world.weapons[i].lv; }
+            int after = lvSum * 1000 + g.world.weapons.Count * 100 + g.world.passiveCount;
+            if (after == this.choiceBefore) { this.pfail = "level choice not applied"; this.pphase = 99; return; }
+            this.pphase = 7;
+        }
+        else if (ph == 7 && g.state == Game.SPlay) { this.Tap(Btn.Start); this.pphase = 8; }
+        else if (ph == 8 && this.pt % 2 == 1) {
+            if (g.state != Game.SPause) { this.pfail = "start did not pause state=" + Convert.ToString(g.state); this.pphase = 99; return; }
+            this.pphase = 9;
+        }
+        else if (ph == 9 && g.stateTime > 0.2) { this.Tap(Btn.East); this.pphase = 10; }
+        else if (ph == 10 && this.pt % 2 == 1) {
+            if (g.state != Game.SPlay) { this.pfail = "B did not resume state=" + Convert.ToString(g.state); this.pphase = 99; return; }
+            this.pphase = 98;
+        }
+        if (this.pphase == 98 || this.pphase == 99) {
+            Console.WriteLine(this.pphase == 98 ? "PADTEST PASS usingPad=" + (Pads.UsingPad() ? "1" : "0") + " hint=" + Glyph.Hint(Pads.ActiveLayout(), Btn.South, "确认") : "PADTEST FAIL " + this.pfail);
+            host.RequestStop();
+            this.pphase = 100;
+        }
+        if (this.pt > 60 * 120) { Console.WriteLine("PADTEST FAIL timeout phase=" + Convert.ToString(ph)); host.RequestStop(); this.pphase = 100; }
+    }
+
+    public void Stop(GuiHost host) {
+        Pads.Shutdown(); Steam.Steam.Shutdown(); }
 }
 
 public class App {

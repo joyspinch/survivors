@@ -21,7 +21,7 @@ public class Tx {
 
 public class LangPacks {
     public static string En = "{"
-        + "\"menu.start\":\"BEGIN\",\"menu.meta\":\"CAVE ABODE · UPGRADES\",\"menu.settings\":\"SETTINGS\",\"menu.quit\":\"QUIT\",\"menu.ach\":\"ACHIEVEMENTS\",\"ach.title\":\"ACHIEVEMENTS\",\"ach.toast\":\"Achievement unlocked\","
+        + "\"menu.start\":\"BEGIN\",\"menu.meta\":\"CAVE ABODE · UPGRADES\",\"menu.settings\":\"SETTINGS\",\"menu.quit\":\"QUIT\",\"menu.ach\":\"ACHIEVEMENTS\",\"ach.title\":\"ACHIEVEMENTS\",\"ach.toast\":\"Achievement unlocked\",\"hint.ok\":\"Confirm\",\"hint.back\":\"Back\",\"hint.pause\":\"Pause\","
         + "\"pause.title\":\"PAUSED\",\"pause.resume\":\"RESUME\",\"pause.abandon\":\"ABANDON RUN\","
         + "\"set.title\":\"SETTINGS\",\"set.display\":\"Display\",\"set.mode\":\"Window mode\",\"set.windowed\":\"Windowed\",\"set.borderless\":\"Fullscreen (borderless)\","
         + "\"set.res\":\"Window size\",\"set.fps\":\"Frame cap\",\"set.unlimited\":\"Unlimited\",\"set.vsync\":\"VSync\",\"set.vsyncnote\":\"(driver-controlled)\","

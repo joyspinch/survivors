@@ -14,6 +14,11 @@ for dp, _, fs in os.walk(root):
             for ch in lit:
                 if ord(ch) > 127:
                     chars.add(ch)
+# 手柄按钮提示（common/input 的 Glyph 标签，如 × ○ □ △ ↑ ↓ − ）
+glyph = os.path.join(root, '..', '..', 'common', 'input', 'src', 'Glyph.zan')
+if os.path.exists(glyph):
+    for lit in re.findall(r'"((?:[^"\\\n]|\\.)*)"', open(glyph, encoding='utf-8').read()):
+        chars.update(ch for ch in lit if ord(ch) > 127)
 extra = "，。：；！？、（）「」《》·—…％＋－×÷①②③④⑤零一二三四五六七八九十百千万亿"
 chars.update(extra)
 s = ''.join(sorted(chars))
