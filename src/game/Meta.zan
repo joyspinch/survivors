@@ -28,7 +28,9 @@ public class Meta {
         this.root = new int[5];
         this.unlocked = new bool[4];
         this.unlocked[0] = true; this.unlocked[1] = true; this.unlocked[2] = true;
+        this.ach = new int[64];
     }
+    public int[] ach;        // 成就：1 = 已获得（id 见 view/Achievements）
 
     public int TalentCost(int i) {
         int lv = this.talent[i];
@@ -62,26 +64,26 @@ public class Meta {
         return true;
     }
 
-    public static string DefaultPath() {
-        string dir = Environment.GetEnvironmentVariable("SVV_SAVE_DIR");
-        if (dir == null || dir == "") {
-            string ad = Environment.GetEnvironmentVariable("APPDATA");
-            if (ad != null && ad != "") { dir = Path.Combine(ad, "yaochao"); }
-            else {
-                string home = Environment.GetEnvironmentVariable("HOME");
-                if (home == null || home == "") { home = Path.GetTempPath(); }
-                dir = Path.Combine(home, ".yaochao");
-            }
-        }
-        if (!Directory.Exists(dir)) { Directory.CreateDirectory(dir); }
-        return Path.Combine(dir, "profile.txt");
+    // 旧版（v1，纯文本）存档候选位置：%APPDATA%\yaochao\profile.txt、~/.yaochao/profile.txt
+    public static List<string> LegacyFiles(string appdata, string home) {
+        List<string> r = new List<string>();
+        if (appdata != null && appdata != "") { r.Add(Path.Combine(Path.Combine(appdata, "yaochao"), "profile.txt")); }
+        if (home != null && home != "") { r.Add(Path.Combine(Path.Combine(home, ".yaochao"), "profile.txt")); }
+        return r;
     }
 
+    // 旧版纯文本存档（v1：~/.yaochao/profile.txt）读取；新版存档走 view/Profile（AppPaths + SafeSave）
     public static Meta Load(string path) {
         Meta m = new Meta();
         m.path = path;
         if (path == null || !File.Exists(path)) { return m; }
-        string text = File.ReadAllText(path);
+        m.Parse(File.ReadAllText(path));
+        return m;
+    }
+
+    // 文本格式（key=value 行）——新旧存档共用的正文
+    public void Parse(string text) {
+        Meta m = this;
         List<string> lines = text.Split('\n');
         for (int i = 0; i < lines.Count; i = i + 1) {
             string ln = lines[i].Trim();
@@ -102,8 +104,12 @@ public class Meta {
                 Meta.ParseInts(v, u);
                 for (int j = 0; j < 4; j = j + 1) { m.unlocked[j] = u[j] != 0 || j < 3; }
             }
+            else if (k == "ach") { Meta.ParseInts(v, m.ach); }
         }
-        return m;
+    }
+
+    public static bool LooksLikeSave(string text) {
+        return text != null && (text.StartsWith("stones=") || text.Contains("\nstones="));
     }
 
     static void ParseInts(string v, int[] dst) {
@@ -130,10 +136,14 @@ public class Meta {
             + "totalKills=" + Convert.ToString(this.totalKills) + "\n"
             + "talent=" + Meta.JoinInts(this.talent) + "\n"
             + "root=" + Meta.JoinInts(this.root) + "\n"
-            + "unlocked=" + Meta.JoinInts(u) + "\n";
+            + "unlocked=" + Meta.JoinInts(u) + "\n"
+            + "ach=" + Meta.JoinInts(this.ach) + "\n";
     }
 
+    // 持久化钩子：窗口版由 view/Profile 挂上 SafeSave 原子写；仿真/测试不挂则只写纯文本 path（若有）
+    public Action<Meta> saver;
     public void Save() {
+        if (this.saver != null) { this.saver(this); return; }
         if (this.path == null || this.path == "") { return; }
         File.WriteAllText(this.path, this.Serialize());
     }

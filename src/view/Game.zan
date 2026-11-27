@@ -21,6 +21,7 @@ public class Game {
     public double stateTime;
     public World world;
     public Meta meta;
+    public Profile profile;
     public Render render;
     public Bot bot;              // 非空 = 挂机
     public bool autoPilot;
@@ -46,7 +47,10 @@ public class Game {
 
     public Game() {
         Defs.Init();
-        this.meta = Meta.Load(Meta.DefaultPath());
+        this.profile = Profile.Open();
+        this.meta = this.profile.meta;
+        if (this.profile.migratedFrom != "") { Console.WriteLine("[save] migrated from " + this.profile.migratedFrom); }
+        if (this.profile.note != "") { Console.WriteLine("[save] " + this.profile.note); }
         this.render = new Render();
         this.runSeed = (int)(Stopwatch.GetMilliseconds() & 0x7FFFFFFF) | 1;
     }

@@ -1,0 +1,79 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+using Platform;
+
+namespace Svv;
+
+// 局外存档的落盘：AppPaths 用户数据目录 saves/profile.sav（SafeSave 信封：版本 + CRC32，原子写 + .bak）。
+//   macOS   ~/Library/Application Support/Yaochao/saves/profile.sav
+//   Windows %APPDATA%\ZanGames\Yaochao\saves\profile.sav
+//   Linux   ~/.local/share/Yaochao/saves/profile.sav
+// 旧版（v1 纯文本 ~/.yaochao/profile.txt）：新档不存在时读入 → 写成新档 → 旧档改名 .migrated（不删）。
+// SVV_SAVE_DIR=<目录> 覆盖存档目录（测试/自动化用，不碰真实存档）。
+public class Profile {
+    public const int SaveVersion = 2;
+    public Meta meta;
+    public string path;
+    public string migratedFrom = "";
+    public string note = "";
+
+    public static Profile Open() {
+        string alt = Environment.GetEnvironmentVariable("SVV_SAVE_DIR");
+        List<string> legacy;
+        string path;
+        if (alt != null && alt != "") {
+            AppPaths.Ensure(alt);
+            path = Path.Combine(alt, "profile.sav");
+            legacy = new List<string>();
+            legacy.Add(Path.Combine(alt, "profile.txt"));
+        } else {
+            path = AppPaths.SaveFile("profile");
+            legacy = Meta.LegacyFiles(Environment.GetEnvironmentVariable("APPDATA"), Environment.GetEnvironmentVariable("HOME"));
+        }
+        return new Profile(path, legacy);
+    }
+
+    public Profile(string savePath, List<string> legacy) {
+        this.path = savePath;
+        this.meta = new Meta();
+        this.Load(legacy);
+        Profile self = this;
+        this.meta.saver = (Meta m) => { self.Write(); };
+    }
+
+    void Load(List<string> legacy) {
+        SaveData d = SafeSave.Read(this.path);
+        if (d.ok) {
+            this.meta.Parse(d.payload);
+            if (d.recovered) { this.note = "recovered from " + d.source; }
+            return;
+        }
+        if (File.Exists(this.path)) {
+            // 正式档、.bak、.tmp 全坏：现场留存，不覆盖
+            string aside = this.path + ".corrupt";
+            if (File.Exists(aside)) { File.Delete(aside); }
+            File.Move(this.path, aside);
+            this.note = "corrupt save moved to " + aside + " (" + d.error + ")";
+        }
+        for (int i = 0; i < legacy.Count; i++) {
+            string src = legacy[i];
+            if (!File.Exists(src)) { continue; }
+            string text = File.ReadAllText(src);
+            if (!Meta.LooksLikeSave(text)) { continue; }
+            this.meta.Parse(text);
+            if (!this.Write()) { this.note = "migration write failed: " + SafeSave.lastError; return; }
+            string done = src + ".migrated";
+            if (File.Exists(done)) { File.Delete(done); }
+            File.Move(src, done);
+            this.migratedFrom = src;
+            return;
+        }
+    }
+
+    public bool Write() {
+        bool ok = SafeSave.Write(this.path, this.meta.Serialize(), Profile.SaveVersion);
+        if (!ok) { Console.WriteLine("[save] write failed: " + SafeSave.lastError); }
+        return ok;
+    }
+}

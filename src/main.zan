@@ -6,6 +6,7 @@ using Game.Kit;
 using Game.Graphics;
 using Game.Foundation.Gui;
 using Svv;
+using Platform;
 
 public class Snap {
     [DllImport("zan_gui")]
@@ -126,6 +127,7 @@ public class Loop : IGuiHostLoop {
     double offScale = 1;
 
     public void Start(GuiHost host) {
+        AppPaths.Init("ZanGames", "Yaochao");
         Sound.Init();
         string os = Environment.GetEnvironmentVariable("SVV_OFFSCREEN");
         if (os != null && os != "") {
