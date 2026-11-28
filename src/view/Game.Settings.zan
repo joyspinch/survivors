@@ -172,10 +172,8 @@ public partial class Game {
         G.TextL(lx, 434, "当前 " + Canvas.Backend() + "：GL ≈12k 同屏实体 60fps · CPU ≈1k", unchecked((int)0xFF8A8070), 14, false);
 
         G.TextL(lx, 478, Tx.T("set.lang", "语言 / Language"), unchecked((int)0xFFD8B26A), 20, true);
-        string lang = s.language == null ? "" : s.language;
-        d = this.Option(lx, 498, lw, "", lang == "en" ? "English" : "简体中文");
-        if (d != 0) { s.language = lang == "en" ? "" : "en"; Loc.SetLanguage(s.language); changed = true; }
-        G.TextL(lx, 550, lang == "en" ? "English covers menus/settings only (content names pending)." : "英文目前只覆盖菜单与设置（法器/妖物名称待翻译）", unchecked((int)0xFF8A8070), 13, false);
+        d = this.Option(lx, 498, lw, "", Loc.NativeName(Loc.Language()));   // 语言名永远用母语
+        if (d != 0) { string next = Loc.Next(Loc.Language(), d); s.language = next; Loc.SetLanguage(next); changed = true; }
 
         // ---------- 右：声音 / 按键 ----------
         double rx = 680; double rw = 540;

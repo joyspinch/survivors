@@ -41,7 +41,7 @@ public class Headless {
         Settings st = new Settings(Path.Combine(dir, "settings.json"));
         Game.DefaultBindings(st);
         st.Load();
-        Tx.Init(st.language);
+        Loc.InitGame(st);
         vb = new VirtualBackend();
         Pads.Init(vb);
         vb.Connect(0, Layout.Xbox, "Virtual Xbox");

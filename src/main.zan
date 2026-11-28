@@ -156,7 +156,9 @@ public class Loop : IGuiHostLoop {
         this.settings = new Settings(sd != null && sd != "" ? System.IO.Path.Combine(sd, "settings.json") : AppPaths.SettingsFile());
         Game.DefaultBindings(this.settings);
         this.settings.Load();
-        Tx.Init(this.settings.language);
+        Loc.InitGame(this.settings);
+        Console.WriteLine("lang=" + Loc.Language() + " sample=" + Tx.T("menu.start", "开 始 修 行"));   // lang/（内嵌）+ 设置或系统语言；ZAN_LANG 强制（测试/伪本地化）
+        if (Environment.GetEnvironmentVariable("ZAN_LANG") == null || Environment.GetEnvironmentVariable("ZAN_LANG") == "") { this.settings.Save(); }
         string gl = Environment.GetEnvironmentVariable("SVV_GL");
         if (gl == null || gl == "") { gl = this.settings.GetInt("backend", 1) == 1 ? "1" : "0"; }
         // 默认走 GPU（GL）后端：同屏上限约为 CPU 软光栅的 10 倍；SVV_GL=0 或设置里选 CPU 走兜底
