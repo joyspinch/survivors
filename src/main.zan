@@ -300,11 +300,33 @@ public class Loop : IGuiHostLoop {
         if (this.tourStep == 0 && this.frames > 20) { this.Shot("01-menu"); this.tourStep = 1; g.Go(Game.SSelect); g.autoPilot = false; return; }
         if (this.tourStep == 1 && this.frames > 30) { this.Shot("02-select"); this.tourStep = 2; g.Go(Game.SMeta); return; }
         if (this.tourStep == 2 && this.frames > 40) { this.Shot("03-meta"); this.tourStep = 20; g.OpenSettings(Game.SMenu); return; }
-        if (this.tourStep == 20 && this.frames > 50) { this.Shot("03b-settings"); this.tourStep = 3; g.autoPilot = true; g.Go(Game.SMenu); return; }
+        if (this.tourStep == 20 && this.frames > 50) { this.Shot("03b-settings"); this.tourStep = 21; g.Go(Game.SAch); return; }
+        if (this.tourStep == 21 && this.frames > 60) {
+            this.Shot("03c-achievements");
+            this.tourStep = 3; g.autoPilot = true; g.Go(Game.SMenu);
+            // 短巡演：塞一个已解锁成就，让提示条与"已得"样式出现
+            Achievements.Unlock(g.meta, 0);
+            return;
+        }
         if (this.tourStep < 3 || g.world == null) { return; }
         World w = g.world;
-        if (g.state == Game.SLevel && !this.firstLevelShot && w.level >= 3 && g.stateTime > 0.08) { this.firstLevelShot = true; this.Shot("05-levelup"); }
+        if (this.tourShort && g.state == Game.SPlay && !this.firstLevelShot && w.time > 12) { w.pendingLevels = 1; }
+        if (this.tourShort && g.state == Game.SPlay && this.firstLevelShot && !this.firstChestShot && w.time > 20) { w.pendingChests = 1; }
+        if (g.state == Game.SLevel && !this.firstLevelShot && (w.level >= 3 || this.tourShort) && g.stateTime > 0.08) { this.firstLevelShot = true; this.Shot("05-levelup"); }
         if (g.state == Game.SChest && !this.firstChestShot) { this.firstChestShot = true; this.Shot("07-chest"); }
+        // 短巡演（SVV_TOUR_SHORT=1，多语言逐个过一遍用）：升级/宝箱之后直接看横幅、暂停、结算
+        if (this.tourShort && g.state == Game.SPlay && w.time > 40 && this.shortStep == 0) {
+            this.Shot("06-play"); this.shortStep = 1;
+            w.Banner(Lx.F("banner.evolve", "法器进化 · {0}", Defs.WName(Defs.BaseCount)));
+            return;
+        }
+        if (this.tourShort && this.shortStep == 1 && g.state == Game.SPlay) { this.shortStep = 2; return; }
+        if (this.tourShort && this.shortStep == 2 && g.state == Game.SPlay) { this.Shot("08-banner"); this.shortStep = 3; g.autoPilot = false; g.Go(Game.SPause); return; }
+        if (this.tourShort && this.shortStep == 3 && g.state == Game.SPause && g.stateTime > 0.05) { this.Shot("09-pause"); this.shortStep = 4; w.over = true; g.autoPilot = true; g.Go(Game.SPlay); return; }
+        if (this.tourShort) {
+            if (g.state == Game.SOver && g.stateTime > 1.0 && !this.overShot) { this.overShot = true; this.Shot("13-result"); host.RequestStop(); }
+            return;
+        }
         if (g.state == Game.SPlay) {
             double[] at = new double[] { 25, 185, 370, 545, 790, 905, 960 };
             string[] nm = new string[] { "04-early", "06-paper-ring", "08-bats", "09-mid", "10-late", "11-boss", "12-boss-fight" };
@@ -316,6 +338,8 @@ public class Loop : IGuiHostLoop {
         if (this.overShot && this.pendingShot == "" && g.stateTime > 1.3) { host.RequestStop(); }
     }
     string pendingShot = "";
+    bool tourShort = Environment.GetEnvironmentVariable("SVV_TOUR_SHORT") == "1";
+    int shortStep;
     int tourStep;
     int tourIdx;
     bool overShot;
@@ -467,6 +491,11 @@ public class Loop : IGuiHostLoop {
     }
 
     public void Stop(GuiHost host) {
+        // 本次运行遇到的缺失本地化键（巡演每种语言跑一遍，报告必须为空）
+        string sdir = Environment.GetEnvironmentVariable("SVV_SAVE_DIR");
+        string rep = System.IO.Path.Combine(sdir != null && sdir != "" ? sdir : AppPaths.Logs(), "loc-missing.json");
+        Loc.WriteMissingReport(rep);
+        Console.WriteLine("loc-missing " + Convert.ToString(Loc.Missing().Count) + " lang=" + Loc.Language() + " glyphMissing=" + Convert.ToString(Font.missing) + " -> " + rep);
         Pads.Shutdown(); Steam.Steam.Shutdown(); }
 }
 

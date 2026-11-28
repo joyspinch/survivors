@@ -25,6 +25,8 @@ for f in sorted(os.listdir(langdir)) if os.path.isdir(langdir) else []:
     if f.endswith('.json'):
         for v in __import__('json').load(open(os.path.join(langdir, f), encoding='utf-8')).values():
             chars.update(ch for ch in v if ord(ch) > 127)
+# 伪本地化（loc.py pseudo）用到的重音字母，便于 qps 巡演时也能看清字
+chars.update("àƀçðéƒĝĥîĵķļɱñöþǫŕšţûṽŵẋýžÀƁÇÐÉƑĜĤÎĴĶĻṀÑÖÞǪŔŠŢÛṼŴẊÝŽ")
 extra = "，。：；！？、（）「」《》·—…％＋－×÷①②③④⑤零一二三四五六七八九十百千万亿"
 chars.update(extra)
 s = ''.join(sorted(chars))

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Gui;
 using Game.Kit;
+using Platform;
 
 namespace Svv;
 
@@ -192,6 +193,44 @@ public class G {
     public static void TextL(double x, double cy, string s, int col, double size, bool bold) {
         G.Text(x, cy - size * 0.62, s, col, size, bold);
     }
+    // ---- 自适应排版（Platform.TextFit：先换行、再缩字号、最后截断加…）。外文常比中文宽 1.5–2.5 倍 ----
+    public static FitResult Fit(string s, double maxW, double maxH, double size, double minSize, bool bold) {
+        if (bold) { return TextFit.Fit(s, maxW, maxH, size, minSize, (string t, double z) => G.MeasureB(t, z, true)); }
+        return TextFit.Fit(s, maxW, maxH, size, minSize, (string t, double z) => G.MeasureB(t, z, false));
+    }
+    // 单行：放不下先缩到 60% 字号，再截断
+    public static void FitC(double cx, double cy, string s, int col, double size, bool bold, double maxW) {
+        if (s == null || s == "") { return; }
+        FitResult r = G.Fit(s, maxW, size * TextFit.lineSpacing + 0.5, size, size * 0.6, bold);
+        if (r.lines.Count > 0) { G.TextC(cx, cy, r.lines[0], col, r.size, bold); }
+    }
+    public static void FitL(double x, double cy, string s, int col, double size, bool bold, double maxW) {
+        if (s == null || s == "") { return; }
+        FitResult r = G.Fit(s, maxW, size * TextFit.lineSpacing + 0.5, size, size * 0.6, bold);
+        if (r.lines.Count > 0) { G.TextL(x, cy, r.lines[0], col, r.size, bold); }
+    }
+    public static void FitR(double rx, double cy, string s, int col, double size, bool bold, double maxW) {
+        if (s == null || s == "") { return; }
+        FitResult r = G.Fit(s, maxW, size * TextFit.lineSpacing + 0.5, size, size * 0.6, bold);
+        if (r.lines.Count > 0) { G.TextR(rx, cy, r.lines[0], col, r.size, bold); }
+    }
+    // 多行盒子（左上对齐；center=true 时每行水平居中），返回实际高度
+    public static double Box(double x, double y, double w, double h, string s, int col, double size, double minSize, bool bold, bool center) {
+        if (s == null || s == "") { return 0; }
+        FitResult r = G.Fit(s, w, h, size, minSize, bold);
+        for (int i = 0; i < r.lines.Count; i++) {
+            double ly = y + i * r.lineHeight;
+            if (center) { G.TextC(x + w / 2, ly + r.size * 0.62, r.lines[i], col, r.size, bold); }
+            else { G.Text(x, ly, r.lines[i], col, r.size, bold); }
+        }
+        return r.lines.Count * r.lineHeight;
+    }
+    public static void FitShadowC(double cx, double cy, string s, int col, double size, int shadow, double off, double maxW) {
+        if (s == null || s == "") { return; }
+        FitResult r = G.Fit(s, maxW, size * TextFit.lineSpacing + 0.5, size, size * 0.5, true);
+        if (r.lines.Count > 0) { G.TextShadowC(cx, cy, r.lines[0], col, r.size, shadow, off * r.size / size); }
+    }
+
     // 带描影的居中字
     public static void TextShadowC(double cx, double cy, string s, int col, double size, int shadow, double off) {
         G.TextC(cx + off, cy + off, s, shadow, size, true);

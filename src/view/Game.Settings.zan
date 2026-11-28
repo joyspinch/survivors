@@ -99,10 +99,17 @@ public partial class Game {
     public bool FeedRebind(int code) {
         if (this.rebind == null || !this.rebind.Listening()) { return false; }
         int r = this.rebind.Feed(code);
-        if (r == KeyRebind.Bound && this.rebind.conflicts.Count > 0) { this.rebindMsg = KeyNames.Display(code) + " ⇄ " + this.ActName(this.rebind.conflicts[0]); }
-        else if (r == KeyRebind.Rejected) { this.rebindMsg = KeyNames.Display(code) + " ×"; }
+        if (r == KeyRebind.Bound && this.rebind.conflicts.Count > 0) { this.rebindMsg = Game.KeyLabel(code) + " ⇄ " + this.ActName(this.rebind.conflicts[0]); }
+        else if (r == KeyRebind.Rejected) { this.rebindMsg = Game.KeyLabel(code) + " ×"; }
         else { this.rebindMsg = ""; }
         return true;
+    }
+
+    // 按键显示名：字母/数字/F 键/小键盘直接显示；其余（方向、空格、回车…）查 key.<ID>
+    public static string KeyLabel(int code) {
+        string id = KeyNames.Id(code);
+        if ((code >= 65 && code <= 90) || (code >= 48 && code <= 57) || (code >= 96 && code <= 105) || (code >= 112 && code <= 135) || id.StartsWith("Key")) { return id; }
+        return Tx.T("key." + id, id);
     }
 
     string ActName(string a) {
@@ -112,11 +119,11 @@ public partial class Game {
 
     // 一行 "< 值 >" 选项：返回 -1 / 0 / +1
     int Option(double x, double y, double w, string label, string val) {
-        G.TextL(x, y + 17, label, unchecked((int)0xFFD8CCB0), 17, false);
+        G.Box(x, y + 2, w - 262, 32, label, unchecked((int)0xFFD8CCB0), 17, 11, false, false);
         double bx = x + w - 250;
         int r = 0;
         if (this.Button(bx, y, 40, 34, "<", true)) { r = -1; }
-        G.TextC(bx + 125, y + 17, val, unchecked((int)0xFFF4E8CC), 17, true);
+        G.FitC(bx + 125, y + 17, val, unchecked((int)0xFFF4E8CC), 17, true, 160);
         if (this.Button(bx + 210, y, 40, 34, ">", true)) { r = 1; }
         return r;
     }
@@ -127,12 +134,12 @@ public partial class Game {
         this.InkBackdrop();
         Settings s = this.settings;
         if (s == null) { this.Go(this.settingsBack); return; }
-        G.TextShadowC(640, 46, Tx.T("set.title", "设 置"), unchecked((int)0xFFF4E8CC), 36, unchecked((int)0xC0000000), 3);
+        G.FitShadowC(640, 46, Tx.T("set.title", "设 置"), unchecked((int)0xFFF4E8CC), 36, unchecked((int)0xC0000000), 3, 600);
         bool changed = false;
         // ---------- 左：显示 / 画面 / 语言 ----------
         double lx = 60; double lw = 560;
         this.Panel(lx - 20, 80, lw + 40, 560);
-        G.TextL(lx, 108, Tx.T("set.display", "显示"), unchecked((int)0xFFD8B26A), 20, true);
+        G.FitL(lx, 108, Tx.T("set.display", "显示"), unchecked((int)0xFFD8B26A), 20, true, 520);
         int mode = s.windowMode == Display.Windowed ? 0 : 1;
         int d = this.Option(lx, 128, lw, Tx.T("set.mode", "显示模式"), mode == 0 ? Tx.T("set.windowed", "窗口") : Tx.T("set.borderless", "无边框全屏"));
         if (d != 0 && this.host != null) {
@@ -159,7 +166,7 @@ public partial class Game {
         d = this.Option(lx, 254, lw, Tx.T("set.vsync", "垂直同步") + " " + Tx.T("set.vsyncnote", "（由驱动控制）"), s.vsync ? Tx.T("set.on", "开") : Tx.T("set.off", "关"));
         if (d != 0) { s.vsync = !s.vsync; changed = true; }
 
-        G.TextL(lx, 318, Tx.T("set.gfx", "画面"), unchecked((int)0xFFD8B26A), 20, true);
+        G.FitL(lx, 318, Tx.T("set.gfx", "画面"), unchecked((int)0xFFD8B26A), 20, true, 520);
         int q = s.GetInt("particleQuality", Game.QAuto);
         string[] qn = new string[] { Tx.T("set.auto", "自动"), Tx.T("set.high", "高"), Tx.T("set.medium", "中"), Tx.T("set.low", "低") };
         string qv = qn[q];
@@ -169,16 +176,16 @@ public partial class Game {
         int be = s.GetInt("backend", 1);
         d = this.Option(lx, 380, lw, Tx.T("set.backend", "渲染后端") + " " + Tx.T("set.restart", "（重启生效）"), be == 1 ? "GPU (GL)" : "CPU");
         if (d != 0) { s.SetInt("backend", 1 - be); changed = true; }
-        G.TextL(lx, 434, Loc.FOr("set.backend_note", "当前 {0}：GL ≈12k 同屏实体 60fps · CPU ≈1k", Canvas.Backend()), unchecked((int)0xFF8A8070), 14, false);
+        G.FitL(lx, 434, Loc.FOr("set.backend_note", "当前 {0}：GL ≈12k 同屏实体 60fps · CPU ≈1k", Canvas.Backend()), unchecked((int)0xFF8A8070), 14, false, lw);
 
-        G.TextL(lx, 478, Tx.T("set.lang", "语言 / Language"), unchecked((int)0xFFD8B26A), 20, true);
+        G.FitL(lx, 478, Tx.T("set.lang", "语言 / Language"), unchecked((int)0xFFD8B26A), 20, true, 520);
         d = this.Option(lx, 498, lw, "", Loc.NativeName(Loc.Language()));   // 语言名永远用母语
         if (d != 0) { string next = Loc.Next(Loc.Language(), d); s.language = next; Loc.SetLanguage(next); changed = true; }
 
         // ---------- 右：声音 / 按键 ----------
         double rx = 680; double rw = 540;
         this.Panel(rx - 20, 80, rw + 40, 560);
-        G.TextL(rx, 108, Tx.T("set.audio", "声音"), unchecked((int)0xFFD8B26A), 20, true);
+        G.FitL(rx, 108, Tx.T("set.audio", "声音"), unchecked((int)0xFFD8B26A), 20, true, 520);
         double[] vols = new double[] { s.master, s.music, s.sfx, s.voice };
         string[] vk = new string[] { "set.master", "set.music", "set.sfx", "set.voice" };
         string[] vz = new string[] { "总音量", "音乐", "音效", "语音（暂无）" };
@@ -194,21 +201,21 @@ public partial class Game {
         d = this.Option(rx, 288, rw, Tx.T("set.mute", "静音"), s.muted ? Tx.T("set.on", "开") : Tx.T("set.off", "关"));
         if (d != 0) { s.muted = !s.muted; this.ApplyAudio(); changed = true; }
 
-        G.TextL(rx, 348, Tx.T("set.keys", "按键"), unchecked((int)0xFFD8B26A), 20, true);
+        G.FitL(rx, 348, Tx.T("set.keys", "按键"), unchecked((int)0xFFD8B26A), 20, true, 520);
         for (int i = 0; i < Game.Actions.Length; i++) {
             string a = Game.Actions[i];
             double y = 366 + i * 34;
-            G.TextL(rx, y + 15, this.ActName(a), unchecked((int)0xFFD8CCB0), 16, false);
+            G.FitL(rx, y + 15, this.ActName(a), unchecked((int)0xFFD8CCB0), 16, false, 212);
             List<int> ks = s.Keys(a);
             for (int slot = 0; slot < 2; slot++) {
                 bool listening = this.rebind.Listening() && this.rebind.action == a && this.rebind.slot == slot;
-                string kn = slot < ks.Count ? KeyNames.Display(ks[slot]) : "—";
+                string kn = slot < ks.Count ? Game.KeyLabel(ks[slot]) : "—";
                 if (listening) { kn = "…"; }
                 if (this.Button(rx + 220 + slot * 160, y, 150, 30, kn, true)) { this.rebind.Begin(a, slot); this.rebindMsg = ""; }
             }
         }
         string hint = this.rebind.Listening() ? Tx.T("set.press", "按下新按键…（Esc 取消）") : this.rebindMsg;
-        G.TextL(rx, 620, hint, unchecked((int)0xFFFFD870), 15, false);
+        G.FitL(rx, 620, hint, unchecked((int)0xFFFFD870), 15, false, rw);
 
         if (this.Button(40, 660, 160, 44, Tx.T("set.back", "返 回"), true) || (this.BackHit() && !this.rebind.Listening())) {
             this.SaveSettings();

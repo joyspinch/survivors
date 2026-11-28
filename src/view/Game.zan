@@ -245,13 +245,13 @@ public partial class Game {
         double y = 90 - (1 - a) * 30;
         G.RRect(x, y, 310, 64, 8, G.A(unchecked((int)0xF0201C16), a));
         G.RStroke(x, y, 310, 64, 8, G.A(unchecked((int)0xFFE8C070), a), 2);
-        G.TextL(x + 16, y + 20, Tx.T("ach.toast", "成就达成"), G.A(unchecked((int)0xFFD8B26A), a), 15, true);
-        G.TextL(x + 16, y + 44, Achievements.toasts[0], G.A(unchecked((int)0xFFF4E8CC), a), 20, true);
+        G.FitL(x + 16, y + 20, Tx.T("ach.toast", "成就达成"), G.A(unchecked((int)0xFFD8B26A), a), 15, true, 280);
+        G.FitL(x + 16, y + 44, Achievements.toasts[0], G.A(unchecked((int)0xFFF4E8CC), a), 20, true, 280);
     }
 
     void DrawAch(Canvas c) {
         this.InkBackdrop();
-        G.TextShadowC(640, 46, Loc.FOr("ach.title_count", "成 就  {0} / {1}", Fmt.I(Achievements.Got(this.meta)), Fmt.I(Achievements.Count)), unchecked((int)0xFFF4E8CC), 34, unchecked((int)0xC0000000), 3);
+        G.FitShadowC(640, 46, Loc.FOr("ach.title_count", "成 就  {0} / {1}", Fmt.I(Achievements.Got(this.meta)), Fmt.I(Achievements.Count)), unchecked((int)0xFFF4E8CC), 34, unchecked((int)0xC0000000), 3, 1100);
         for (int i = 0; i < Achievements.Count; i++) {
             int col = i % 2;
             int row = i / 2;
@@ -260,8 +260,8 @@ public partial class Game {
             bool got = this.meta.ach[i] != 0;
             G.RRect(x, y, 550, 34, 6, got ? unchecked((int)0xE03A3020) : unchecked((int)0xC0201E1C));
             G.Circle(x + 18, y + 17, 7, got ? unchecked((int)0xFFFFD050) : unchecked((int)0xFF4A4640));
-            G.TextL(x + 36, y + 17, Achievements.NameL(i), got ? unchecked((int)0xFFF4E8CC) : unchecked((int)0xFF8A8070), 16, true);
-            G.TextL(x + 170, y + 17, Achievements.DescL(i), got ? unchecked((int)0xFFC8BCA0) : unchecked((int)0xFF6A6458), 14, false);
+            G.FitL(x + 36, y + 17, Achievements.NameL(i), got ? unchecked((int)0xFFF4E8CC) : unchecked((int)0xFF8A8070), 16, true, 180);
+            G.FitL(x + 224, y + 17, Achievements.DescL(i), got ? unchecked((int)0xFFC8BCA0) : unchecked((int)0xFF6A6458), 14, false, 320);
         }
         if (this.Button(40, 660, 160, 44, Tx.T("set.back", "返 回"), true) || this.BackHit()) { this.Go(Game.SMenu); }
     }
@@ -289,7 +289,7 @@ public partial class Game {
         double w = G.Measure(s, 16) + 30;
         double y = G.stageH - G.oy - 34;
         G.RRect(640 - w / 2, y - 14, w, 28, 14, unchecked((int)0xB0000000));
-        G.TextC(640, y, s, unchecked((int)0xFFF4E8CC), 16, true);
+        G.FitC(640, y, s, unchecked((int)0xFFF4E8CC), 16, true, 1100);
     }
     bool Button(double x, double y, double w, double h, string label, bool enabled) {
         int nid = this.nav.Item(label + "@" + Convert.ToString((int)x) + "," + Convert.ToString((int)y), x, y, w, h);
@@ -300,7 +300,7 @@ public partial class Game {
         G.Shadow(x, y + 3, w, h, 6, 10, unchecked((int)0x80000000));
         G.RGrad(x, y, w, h, 6, top, bot);
         G.RStroke(x, y, w, h, 6, enabled ? unchecked((int)0xFFD8B26A) : unchecked((int)0xFF6A625A), 1.5);
-        G.TextC(x + w / 2, y + h / 2, label, enabled ? unchecked((int)0xFFF6EBD0) : unchecked((int)0xFF8A8278), 20, true);
+        G.FitC(x + w / 2, y + h / 2, label, enabled ? unchecked((int)0xFFF6EBD0) : unchecked((int)0xFF8A8278), Math.Min(20, h * 0.5), true, w - 14);
         if (enabled && this.Act(nid, x, y, w, h)) { Sound.Button(); this.clicked = false; return true; }
         return false;
     }
@@ -344,8 +344,8 @@ public partial class Game {
         this.InkBackdrop();
         G.Circle(640, 200, 120, unchecked((int)0x18C83A2A));
         G.Glow(640, 200, 230, unchecked((int)0xFFC83A2A), 40);
-        G.TextShadowC(640, 190, Tx.T("title.name", "妖 潮 · 问 道"), unchecked((int)0xFFF4E8CC), 84, unchecked((int)0xC0000000), 4);
-        G.TextC(640, 262, Tx.T("title.tagline", "以 一 人 之 身 ， 渡 万 妖 之 潮"), unchecked((int)0xFFB8A888), 22, false);
+        G.FitShadowC(640, 190, Tx.T("title.name", "妖 潮 · 问 道"), unchecked((int)0xFFF4E8CC), 84, unchecked((int)0xC0000000), 4, 1000);
+        G.FitC(640, 262, Tx.T("title.tagline", "以 一 人 之 身 ， 渡 万 妖 之 潮"), unchecked((int)0xFFB8A888), 22, false, 900);
         // 朱印
         G.RRect(860, 140, 56, 56, 6, unchecked((int)0xFFC0302A));
         G.TextC(888, 168, "问", unchecked((int)0xFFF4E8D0), 34, true);
@@ -356,15 +356,15 @@ public partial class Game {
         if (this.Button(bx, 438, 260, 50, Loc.FOr("menu.ach", "成 就 · {0}/{1}", Fmt.I(Achievements.Got(this.meta)), Fmt.I(Achievements.Count)), true)) { this.Go(Game.SAch); }
         if (this.Button(bx, 558, 260, 50, Tx.T("menu.quit", "退 出"), true)) { this.wantQuit = true; }
         Meta m = this.meta;
-        G.TextC(640, 640, Loc.FOr("menu.stats", "灵石 {0}   ·   修行 {1} 次   ·   问道 {2} 次", Fmt.I(m.stones), Fmt.I(m.runs), Fmt.I(m.wins)) + "   ·   " + Loc.FOr("menu.best_time", "最久存活 {0}", Fmt.Time(m.bestTime)), unchecked((int)0xFFA89878), 18, false);
-        G.TextC(640, 680, Tx.T("menu.controls", "WASD/方向键 移动 · 自动攻击 · 1/2/3 选择升级 · Esc 暂停 · M 静音 · F3 性能"), unchecked((int)0xFF6A6458), 15, false);
+        G.FitC(640, 640, Loc.FOr("menu.stats", "灵石 {0}   ·   修行 {1} 次   ·   问道 {2} 次", Fmt.I(m.stones), Fmt.I(m.runs), Fmt.I(m.wins)) + "   ·   " + Loc.FOr("menu.best_time", "最久存活 {0}", Fmt.Time(m.bestTime)), unchecked((int)0xFFA89878), 18, false, 1180);
+        G.FitC(640, 680, Tx.T("menu.controls", "WASD/方向键 移动 · 自动攻击 · 1/2/3 选择升级 · Esc 暂停 · M 静音 · F3 性能"), unchecked((int)0xFF6A6458), 15, false, 1220);
     }
     public bool wantQuit;
 
     // ---- 选角 ----
     void DrawSelect(Canvas c) {
         this.InkBackdrop();
-        G.TextShadowC(640, 70, Tx.T("select.title", "择 一 修 士"), unchecked((int)0xFFF4E8CC), 44, unchecked((int)0xC0000000), 3);
+        G.FitShadowC(640, 70, Tx.T("select.title", "择 一 修 士"), unchecked((int)0xFFF4E8CC), 44, unchecked((int)0xC0000000), 3, 1000);
         double cw = 260; double ch = 380; double gap = 24;
         double x0 = 640 - (cw * 4 + gap * 3) / 2;
         for (int i = 0; i < Defs.C.Count; i++) {
@@ -381,12 +381,12 @@ public partial class Game {
             double yy = y - (hov ? 6 : 0);
             G.Glow(x + cw / 2, yy + 110, 90, d.color, 70);
             this.UiSprite(locked ? Atlas.playerW[i] : Atlas.player[i], x + cw / 2, yy + 110, 150);
-            G.TextC(x + cw / 2, yy + 215, Defs.CName(i), unchecked((int)0xFFF4E8CC), 30, true);
-            G.TextC(x + cw / 2, yy + 250, Loc.FOr("select.start_weapon", "{0} · 起手「{1}」", Defs.CTitle(i), Defs.WName(d.startW)), d.color, 16, false);
-            G.TextWrap(x + 20, yy + 275, cw - 40, Defs.CDesc(i), unchecked((int)0xFFB0A488), 15, 22);
+            G.FitC(x + cw / 2, yy + 215, Defs.CName(i), unchecked((int)0xFFF4E8CC), 30, true, cw - 24);
+            G.Box(x + 12, yy + 240, cw - 24, 40, Loc.FOr("select.start_weapon", "{0} · 起手「{1}」", Defs.CTitle(i), Defs.WName(d.startW)), d.color, 16, 12, false, true);
+            G.Box(x + 18, yy + 284, cw - 36, locked ? 34 : 86, Defs.CDesc(i), unchecked((int)0xFFB0A488), 15, 11, false, false);
             if (locked) {
                 G.RRect(x + 20, yy + ch - 60, cw - 40, 40, 6, unchecked((int)0xFF3A3632));
-                G.TextC(x + cw / 2, yy + ch - 40, Loc.FOr("select.unlock", "解锁 · {0} 灵石", Fmt.I(d.cost)), this.meta.stones >= d.cost ? unchecked((int)0xFFFFD870) : unchecked((int)0xFF8A8278), 17, true);
+                G.FitC(x + cw / 2, yy + ch - 40, Loc.FOr("select.unlock", "解锁 · {0} 灵石", Fmt.I(d.cost)), this.meta.stones >= d.cost ? unchecked((int)0xFFFFD870) : unchecked((int)0xFF8A8278), 17, true, cw - 50);
             }
             if (this.Act(nid, x, y, cw, ch)) {
                 this.clicked = false;
@@ -400,7 +400,7 @@ public partial class Game {
             }
         }
         if (this.Button(40, 650, 140, 44, Tx.T("set.back", "返 回"), true) || this.BackHit()) { this.Go(Game.SMenu); }
-        G.TextR(1240, 672, Loc.FOr("hud.stones", "灵石 {0}", Fmt.I(this.meta.stones)), unchecked((int)0xFFE8D8B0), 20, true);
+        G.FitR(1240, 672, Loc.FOr("hud.stones", "灵石 {0}", Fmt.I(this.meta.stones)), unchecked((int)0xFFE8D8B0), 20, true, 400);
     }
 
     // ---- UI 精灵（图集小图，用 Canvas.BlitImage 单张贴，不进世界批）----
@@ -458,8 +458,8 @@ public partial class Game {
         // 时间
         G.TextShadowC(640, T + 40, Fmt.Time(w.time), unchecked((int)0xFFF4E8CC), 32, unchecked((int)0xC0000000), 2);
         // 击杀 / 灵石
-        G.TextR(L + SW - 10, T + 52, Loc.FOr("hud.kills", "斩妖 {0}", Fmt.I(w.kills)), unchecked((int)0xFFD8C8A8), 16, false);
-        G.TextR(L + SW - 10, T + 74, Loc.FOr("hud.stones", "灵石 {0}", Fmt.I(w.stonesRun)), unchecked((int)0xFFE0ECFF), 16, false);
+        G.FitR(L + SW - 10, T + 52, Loc.FOr("hud.kills", "斩妖 {0}", Fmt.I(w.kills)), unchecked((int)0xFFD8C8A8), 16, false, 260);
+        G.FitR(L + SW - 10, T + 74, Loc.FOr("hud.stones", "灵石 {0}", Fmt.I(w.stonesRun)), unchecked((int)0xFFE0ECFF), 16, false, 260);
         // 法器 / 心法（两遍：先底后字）
         for (int pass = 0; pass < 2; pass++) {
             this.iconPass = pass;
@@ -481,7 +481,7 @@ public partial class Game {
             double bw = 560;
             double bx = 640 - bw / 2;
             double by = G.stageH - G.oy - 52;
-            G.TextC(640, by - 14, Defs.EName(Defs.EBoss), unchecked((int)0xFFFF8A70), 18, true);
+            G.FitC(640, by - 14, Defs.EName(Defs.EBoss), unchecked((int)0xFFFF8A70), 18, true, 540);
             G.RRect(bx - 2, by - 2, bw + 4, 18, 4, unchecked((int)0xE0000000));
             G.RRect(bx, by, bw * Math.Max(0, w.bossHp / w.bossMax), 14, 3, unchecked((int)0xFFC8302A));
         }
@@ -489,12 +489,12 @@ public partial class Game {
         if (w.bannerT > 0) {
             double a = Math.Min(1, w.bannerT / 0.5) * Math.Min(1, (3.0 - w.bannerT) / 0.3);
             G.Rect(L, 160, SW, 60, G.A(unchecked((int)0xA0000000), a));
-            G.TextC(640, 190, w.banner, G.A(unchecked((int)0xFFFFE0A0), a), 32, true);
+            G.FitC(640, 190, w.banner, G.A(unchecked((int)0xFFFFE0A0), a), 32, true, 1180);
         }
         if (w.hurtFlash > 0) {
             G.Rect(L, T, SW, G.stageH, G.A(unchecked((int)0x50C01010), w.hurtFlash / 0.25));
         }
-        if (this.autoPilot) { G.TextL(L + 10, G.stageH - G.oy - 18, Loc.FOr("hud.autoplay", "挂机演示 ×{0}", Fmt.I((int)this.speed)), unchecked((int)0xFF8AC8FF), 15, true); }
+        if (this.autoPilot) { G.FitL(L + 10, G.stageH - G.oy - 18, Loc.FOr("hud.autoplay", "挂机演示 ×{0}", Fmt.I((int)this.speed)), unchecked((int)0xFF8AC8FF), 15, true, 300); }
         if (this.showPerf) {
             string s = "E " + Fmt.I(w.en) + "  B " + Fmt.I(w.sn + w.bn) + "  P " + Fmt.I(w.pn) + "  spr " + Fmt.I(this.render.lastSprites)
                 + "  logic " + Fmt.F1(this.msLogic) + "ms  draw " + Fmt.F1(this.msRender) + "ms  frame " + Fmt.F1(this.frameMs) + "ms  " + Canvas.Backend();   // 调试面板，不翻译
@@ -509,7 +509,7 @@ public partial class Game {
     void DrawLevel(Canvas c) {
         World w = this.world;
         this.Dim(Math.Min(1, this.stateTime * 5));
-        G.TextShadowC(640, 120, Loc.FOr("level.title", "境 界 突 破 · Lv {0}", Fmt.I(w.level)), unchecked((int)0xFFFFE0A0), 38, unchecked((int)0xC0000000), 3);
+        G.FitShadowC(640, 120, Loc.FOr("level.title", "境 界 突 破 · Lv {0}", Fmt.I(w.level)), unchecked((int)0xFFFFE0A0), 38, unchecked((int)0xC0000000), 3, 1100);
         int n = w.choices.Count;
         double cw = 250; double ch = 320; double gap = 22;
         double x0 = 640 - (cw * n + gap * (n - 1)) / 2;
@@ -528,17 +528,17 @@ public partial class Game {
             double yy = y - (hov ? 6 : 0);
             G.TextL(x + 14, yy + 22, Fmt.I(i + 1), unchecked((int)0xFF8A7A5A), 16, true);
             string tag = w.ChoiceTag(ch0);
-            G.TextR(x + cw - 14, yy + 22, tag, special ? unchecked((int)0xFFFFD050) : unchecked((int)0xFFB0A488), 16, true);
+            G.FitR(x + cw - 14, yy + 22, tag, special ? unchecked((int)0xFFFFD050) : unchecked((int)0xFFB0A488), 16, true, cw - 50);
             if (ch0.kind == Choice.Passive) { this.PassiveIcon(ch0.id, x + cw / 2 - 36, yy + 50, 72, 0); }
             else if (ch0.kind == Choice.Heal) { this.UiSprite(Atlas.peach, x + cw / 2, yy + 86, 72); }
             else if (ch0.kind == Choice.Stones) { this.UiSprite(Atlas.stone, x + cw / 2, yy + 86, 60); }
             else { this.WeaponIcon(ch0.id, x + cw / 2 - 36, yy + 50, 72, 0); }
-            G.TextC(x + cw / 2, yy + 160, w.ChoiceTitle(ch0), unchecked((int)0xFFF4E8CC), 26, true);
+            G.Box(x + 10, yy + 136, cw - 20, 50, w.ChoiceTitle(ch0), unchecked((int)0xFFF4E8CC), 26, 15, true, true);
             if (ch0.kind == Choice.NewWeapon || special) {
                 WDef d = Defs.W[ch0.id];
-                G.TextC(x + cw / 2, yy + 190, Defs.ElemFull(d.elem), Defs.ElemColor[d.elem], 15, false);
+                G.FitC(x + cw / 2, yy + 196, Defs.ElemFull(d.elem), Defs.ElemColor[d.elem], 15, false, cw - 30);
             }
-            G.TextWrap(x + 18, yy + 210, cw - 36, w.ChoiceDesc(ch0), unchecked((int)0xFFC8BCA0), 16, 23);
+            G.Box(x + 16, yy + 212, cw - 32, ch - 222, w.ChoiceDesc(ch0), unchecked((int)0xFFC8BCA0), 16, 11, false, false);
             if ((this.Act(nid, x, y, cw, ch) && this.stateTime > 0.15) || this.keyHit == 49 + i) { this.clicked = false; this.Pick(i); return; }
         }
         if (w.rerolls > 0) {
@@ -553,18 +553,18 @@ public partial class Game {
         this.Dim(Math.Min(1, this.stateTime * 5));
         this.Panel(640 - 240, 220, 480, 240);
         this.UiSprite(Atlas.chest, 640, 290, 90);
-        G.TextC(640, 360, Tx.T("chest.title", "宝 箱 开 启"), unchecked((int)0xFFFFD870), 30, true);
-        G.TextC(640, 400, this.chestText, unchecked((int)0xFFF4E8CC), 20, false);
-        G.TextC(640, 436, Tx.T("chest.continue", "点击继续"), unchecked((int)0xFF8A7A5A), 14, false);
+        G.FitC(640, 360, Tx.T("chest.title", "宝 箱 开 启"), unchecked((int)0xFFFFD870), 30, true, 450);
+        G.FitC(640, 400, this.chestText, unchecked((int)0xFFF4E8CC), 20, false, 450);
+        G.FitC(640, 436, Tx.T("chest.continue", "点击继续"), unchecked((int)0xFF8A7A5A), 14, false, 450);
         if ((this.clicked && this.stateTime > 0.3) || this.keyHit == 32 || this.keyHit == 13 || (this.stateTime > 0.3 && Pads.Any().Pressed(Pads.ConfirmButton()))) { this.clicked = false; this.Go(Game.SPlay); }
     }
 
     void DrawPause(Canvas c) {
         this.Dim(1);
         this.Panel(640 - 220, 180, 440, 380);
-        G.TextC(640, 230, Tx.T("pause.title", "暂 停"), unchecked((int)0xFFF4E8CC), 34, true);
+        G.FitC(640, 230, Tx.T("pause.title", "暂 停"), unchecked((int)0xFFF4E8CC), 34, true, 400);
         World w = this.world;
-        G.TextC(640, 272, Loc.FOr("pause.status", "{0} · {1} · Lv {2}", Defs.CName(w.charId), Fmt.Time(w.time), Fmt.I(w.level)), unchecked((int)0xFFB0A488), 16, false);
+        G.FitC(640, 272, Loc.FOr("pause.status", "{0} · {1} · Lv {2}", Defs.CName(w.charId), Fmt.Time(w.time), Fmt.I(w.level)), unchecked((int)0xFFB0A488), 16, false, 400);
         if (this.Button(640 - 120, 310, 240, 50, Tx.T("pause.resume", "继 续"), true) || this.BackHit() || (this.stateTime > 0.1 && Pads.Any().Pressed(Btn.Start))) { this.Go(Game.SPlay); return; }
         if (this.Button(640 - 120, 375, 240, 50, Tx.T("pause.abandon", "放 弃 本 局"), true)) { w.over = true; this.Finish(); return; }
         if (this.Button(640 - 120, 440, 240, 50, Tx.T("menu.settings", "设 置"), true)) { this.OpenSettings(Game.SPause); }
@@ -575,16 +575,16 @@ public partial class Game {
         World w = this.world;
         this.Dim(Math.Min(1, this.stateTime * 2));
         this.Panel(140, 60, 1000, 600);
-        G.TextShadowC(640, 110, w.won ? Tx.T("over.win", "问 道 功 成") : Tx.T("over.lose", "身 死 道 消"), w.won ? unchecked((int)0xFFFFD870) : unchecked((int)0xFFE06050), 46, unchecked((int)0xC0000000), 3);
+        G.FitShadowC(640, 110, w.won ? Tx.T("over.win", "问 道 功 成") : Tx.T("over.lose", "身 死 道 消"), w.won ? unchecked((int)0xFFFFD870) : unchecked((int)0xFFE06050), 46, unchecked((int)0xC0000000), 3, 1100);
         double y = 170;
         string[] ks = new string[] { Tx.T("over.time", "存活"), Tx.T("over.level", "等级"), Tx.T("over.kills", "斩妖"), Tx.T("over.damage", "总伤害"), Tx.T("over.stones", "获得灵石") };
         string[] vs = new string[] { Fmt.Time(w.time), Fmt.I(w.level), Fmt.I(w.kills), Fmt.Num(w.dmgTotal), "+" + Fmt.I(this.stonesGained) };
         for (int i = 0; i < 5; i++) {
-            G.TextL(190, y + i * 36, ks[i], unchecked((int)0xFF9A8E74), 18, false);
+            G.FitL(190, y + i * 36, ks[i], unchecked((int)0xFF9A8E74), 18, false, 150);
             G.TextR(420, y + i * 36, vs[i], unchecked((int)0xFFF4E8CC), 20, true);
         }
         // 法器伤害排行
-        G.TextL(480, 170, Tx.T("over.weapon_damage", "法器伤害"), unchecked((int)0xFFD8B26A), 18, true);
+        G.FitL(480, 170, Tx.T("over.weapon_damage", "法器伤害"), unchecked((int)0xFFD8B26A), 18, true, 600);
         List<int> ids = new List<int>();
         for (int k = 0; k < Defs.W.Count; k++) { if (w.dmgBy[k] > 0) { ids.Add(k); } }
         for (int a = 0; a < ids.Count; a++) {
@@ -597,12 +597,12 @@ public partial class Game {
             int id = ids[i];
             double yy = 200 + i * 34;
             this.WeaponIcon(id, 480, yy, 26, 0);
-            G.TextL(514, yy + 13, Defs.WName(id), unchecked((int)0xFFE8DCC0), 15, false);
+            G.FitL(514, yy + 13, Defs.WName(id), unchecked((int)0xFFE8DCC0), 15, false, 100);
             G.Rect(620, yy + 6, 300 * w.dmgBy[id] / top, 14, Defs.ElemColor[Defs.W[id].elem]);
             G.TextL(930, yy + 13, Fmt.Num(w.dmgBy[id]) + "  " + Fmt.Pct(w.dmgBy[id] / Math.Max(1, w.dmgTotal)), unchecked((int)0xFFB0A488), 14, false);
         }
         // DPS 曲线
-        G.TextL(190, 380, Tx.T("over.timeline", "每 30 秒伤害"), unchecked((int)0xFFD8B26A), 16, true);
+        G.FitL(190, 380, Tx.T("over.timeline", "每 30 秒伤害"), unchecked((int)0xFFD8B26A), 16, true, 360);
         int nb = (int)(w.time / 30) + 1;
         if (nb > 40) { nb = 40; }
         double mx = 1;
@@ -620,40 +620,41 @@ public partial class Game {
     void DrawMeta(Canvas c) {
         this.InkBackdrop();
         Meta m = this.meta;
-        G.TextShadowC(640, 56, Tx.T("meta.title", "洞 府"), unchecked((int)0xFFF4E8CC), 42, unchecked((int)0xC0000000), 3);
+        G.FitShadowC(640, 56, Tx.T("meta.title", "洞 府"), unchecked((int)0xFFF4E8CC), 42, unchecked((int)0xC0000000), 3, 900);
         G.TextC(640, 98, Loc.FOr("hud.stones", "灵石 {0}", Fmt.I(m.stones)), unchecked((int)0xFFE0ECFF), 22, true);
         // 天赋
         this.Panel(60, 130, 640, 500);
-        G.TextL(84, 160, Tx.T("meta.talents", "天 赋"), unchecked((int)0xFFD8B26A), 22, true);
+        G.FitL(84, 160, Tx.T("meta.talents", "天 赋"), unchecked((int)0xFFD8B26A), 22, true, 600);
         for (int i = 0; i < 10; i++) {
             double y = 188 + i * 43;
             int cost = m.TalentCost(i);
-            G.TextL(84, y + 16, Meta.TNameL(i), unchecked((int)0xFFF4E8CC), 18, true);
+            G.FitL(84, y + 16, Meta.TNameL(i), unchecked((int)0xFFF4E8CC), 18, true, 140);
             for (int l = 0; l < Meta.TMax[i]; l++) { G.Rect(150 + l * 14, y + 10, 10, 10, l < m.talent[i] ? unchecked((int)0xFFE8B850) : unchecked((int)0x40FFFFFF)); }
-            G.TextL(230, y + 16, Meta.TDescL(i), unchecked((int)0xFFB0A488), 15, false);
-            if (cost < 0) { G.TextR(680, y + 16, Tx.T("meta.maxed", "已圆满"), unchecked((int)0xFF8AC870), 15, true); }
+            G.Box(300, y + 4, 250, 30, Meta.TDescL(i), unchecked((int)0xFFB0A488), 15, 10, false, false);
+            if (cost < 0) { G.FitR(680, y + 16, Tx.T("meta.maxed", "已圆满"), unchecked((int)0xFF8AC870), 15, true, 118); }
             else if (this.Button(560, y, 120, 34, Loc.FOr("meta.cost", "{0} 灵石", Fmt.I(cost)), m.stones >= cost)) { if (m.BuyTalent(i)) { m.Save(); Sound.Chest(); Achievements.CheckMeta(m); } }
         }
         // 灵根
         this.Panel(730, 130, 490, 340);
-        G.TextL(754, 160, Tx.T("meta.roots", "五 行 灵 根"), unchecked((int)0xFFD8B26A), 22, true);
-        G.TextL(754, 186, Tx.T("meta.roots_desc", "每级令该属法器伤害 +4%"), unchecked((int)0xFF9A8E74), 14, false);
+        G.FitL(754, 160, Tx.T("meta.roots", "五 行 灵 根"), unchecked((int)0xFFD8B26A), 22, true, 450);
+        G.FitL(754, 186, Tx.T("meta.roots_desc", "每级令该属法器伤害 +4%"), unchecked((int)0xFF9A8E74), 14, false, 450);
         for (int e = 0; e < 5; e++) {
             double y = 210 + e * 50;
             int cost = m.RootCost(e);
             G.Circle(774, y + 17, 17, Defs.ElemColor[e]);
-            G.TextC(774, y + 17, Defs.Elem(e), unchecked((int)0xFF15130F), 20, true);
-            G.TextL(804, y + 17, Fmt.I(m.root[e]) + " / " + Fmt.I(Meta.RootMax), unchecked((int)0xFFF4E8CC), 16, true);
+            G.TextC(774, y + 17, Defs.ElemName[e], unchecked((int)0xFF15130F), 20, true);   // 圆内是五行字纹（美术，各语言保留汉字）
+            G.FitL(800, y + 9, Defs.Elem(e), unchecked((int)0xFFE8DCC0), 14, true, 66);
+            G.TextL(800, y + 27, Fmt.I(m.root[e]) + " / " + Fmt.I(Meta.RootMax), unchecked((int)0xFFF4E8CC), 14, true);
             G.Rect(870, y + 12, 160, 10, unchecked((int)0x40FFFFFF));
             G.Rect(870, y + 12, 160.0 * m.root[e] / Meta.RootMax, 10, Defs.ElemColor[e]);
-            if (cost < 0) { G.TextR(1200, y + 17, Tx.T("meta.maxed", "已圆满"), unchecked((int)0xFF8AC870), 15, true); }
+            if (cost < 0) { G.FitR(1200, y + 17, Tx.T("meta.maxed", "已圆满"), unchecked((int)0xFF8AC870), 15, true, 138); }
             else if (this.Button(1060, y, 140, 34, Loc.FOr("meta.cost", "{0} 灵石", Fmt.I(cost)), m.stones >= cost)) { if (m.BuyRoot(e)) { m.Save(); Sound.Chest(); Achievements.CheckMeta(m); } }
         }
         // 战绩
         this.Panel(730, 490, 490, 140);
-        G.TextL(754, 520, Tx.T("meta.records", "战 绩"), unchecked((int)0xFFD8B26A), 20, true);
-        G.TextL(754, 556, Loc.FOr("meta.runs", "修行 {0} 次 · 问道 {1} 次", Fmt.I(m.runs), Fmt.I(m.wins)), unchecked((int)0xFFE8DCC0), 16, false);
-        G.TextL(754, 586, Loc.FOr("meta.bests", "最久存活 {0} · 单局斩妖 {1} · 累计 {2}", Fmt.Time(m.bestTime), Fmt.I(m.bestKills), Fmt.I(m.totalKills)), unchecked((int)0xFFE8DCC0), 16, false);
+        G.FitL(754, 520, Tx.T("meta.records", "战 绩"), unchecked((int)0xFFD8B26A), 20, true, 450);
+        G.FitL(754, 556, Loc.FOr("meta.runs", "修行 {0} 次 · 问道 {1} 次", Fmt.I(m.runs), Fmt.I(m.wins)), unchecked((int)0xFFE8DCC0), 16, false, 450);
+        G.FitL(754, 586, Loc.FOr("meta.bests", "最久存活 {0} · 单局斩妖 {1} · 累计 {2}", Fmt.Time(m.bestTime), Fmt.I(m.bestKills), Fmt.I(m.totalKills)), unchecked((int)0xFFE8DCC0), 16, false, 450);
         if (this.Button(40, 650, 140, 44, Tx.T("set.back", "返 回"), true) || this.BackHit()) { this.Go(Game.SMenu); }
     }
 }
