@@ -151,6 +151,7 @@ public class Loop : IGuiHostLoop {
         Defs.Init();
         if (!Atlas.Build()) { Console.WriteLine("atlas bake failed"); }
         if (!Font.Build()) { Console.WriteLine("font bake failed"); }
+        Console.WriteLine("font atlas " + Convert.ToString(Font.AW) + "x" + Convert.ToString(Font.atlasH) + " glyphs=" + Convert.ToString(Font.CharCount()) + " blank=" + Convert.ToString(Font.blankGlyphs) + (Font.blankGlyphs > 0 ? " [" + Font.blankList + "]" : ""));
         // 设置（AppPaths/settings.json；SVV_SAVE_DIR 时放那里，测试不碰真实设置）
         string sd = Environment.GetEnvironmentVariable("SVV_SAVE_DIR");
         this.settings = new Settings(sd != null && sd != "" ? System.IO.Path.Combine(sd, "settings.json") : AppPaths.SettingsFile());
@@ -274,10 +275,10 @@ public class Loop : IGuiHostLoop {
         if (this.smokeSec > 0) {
             if (g.world != null && (g.world.time >= this.smokeSec || g.state == Game.SOver)) {
                 World w = g.world;
-                bool ok = Font.missing == 0 && this.frames > 30 && w.time > 1 && w.px == w.px && g.render.lastSprites > 0 && w.weapons.Count > 0;
+                bool ok = Font.missing == 0 && Font.blankGlyphs == 0 && this.frames > 30 && w.time > 1 && w.px == w.px && g.render.lastSprites > 0 && w.weapons.Count > 0;
                 Console.WriteLine((ok ? "SMOKE PASS" : "SMOKE FAIL") + " frames=" + Convert.ToString(this.frames) + " t=" + Fmt.Time(w.time) + " lv=" + Convert.ToString(w.level)
                     + " kills=" + Convert.ToString(w.kills) + " en=" + Convert.ToString(w.en) + " sprites=" + Convert.ToString(g.render.lastSprites) + " weapons=" + Convert.ToString(w.weapons.Count)
-                    + " state=" + Convert.ToString(g.state) + " backend=" + Canvas.Backend() + " missingGlyphs=" + Convert.ToString(Font.missing));
+                    + " state=" + Convert.ToString(g.state) + " backend=" + Canvas.Backend() + " missingGlyphs=" + Convert.ToString(Font.missing + Font.blankGlyphs) + " lang=" + Loc.Language());
                 host.RequestStop();
             }
             if (Stopwatch.GetMilliseconds() - this.startMs > 240000) { Console.WriteLine("SMOKE FAIL timeout"); host.RequestStop(); }

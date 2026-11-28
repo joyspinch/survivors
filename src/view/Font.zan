@@ -10,7 +10,6 @@ namespace Svv;
 // 而贴图批在 GL 下正常——自绘位图字让 CPU/GL 两档画面一致。tint 为 0xAARRGGBB（两档实测一致）。
 public class Font {
     public const int AW = 2048;
-    public const int AH = 2048;
     public static bool ready;
     public static int handle;
     static Dictionary<string, int> index;
@@ -21,9 +20,14 @@ public class Font {
     public static int missing;
     static SpriteBatch sb;
 
+    public static int atlasH;          // 实际图集高度（宽固定 AW）
+    public static int blankGlyphs;     // 系统字体画不出的字（烘出来全透明）
+    public static string blankList = "";
+
+    [DllImport("zan_gui")]
+    static extern nint zan_gui_get_pixels(int surface);
+
     public static bool Build() {
-        Canvas c = new Canvas(Font.AW, Font.AH);
-        c.Clear(0);
         List<string> chars = new List<string>();
         for (int a = 32; a < 127; a++) { chars.Add(Convert.ToString((char)a)); }
         List<string> cj = Txt.Chars(Charset.All);
@@ -32,6 +36,7 @@ public class Font {
         Font.index = new Dictionary<string, int>();
         Font.gx = new int[Font.n * 2]; Font.gy = new int[Font.n * 2]; Font.gw = new int[Font.n * 2]; Font.gh = new int[Font.n * 2];
         Font.adv = new double[Font.n * 2];
+        // 第一遍：只排版，算出图集高度（字表随语言包增长，图集按需长高）
         int x = 0; int y = 0; int rowH = 0;
         for (int st = 0; st < 2; st++) {
             int size = Font.BakeSize[st];
@@ -42,8 +47,6 @@ public class Font {
                 double a = Canvas.MeasureText(ch, size) + (st == 1 ? size * 0.04 : 0);
                 int w = (int)Math.Ceiling(a) + 6;
                 if (x + w > Font.AW) { x = 0; y += rowH + 2; rowH = 0; }
-                if (st == 1) { c.DrawTextBold(x + 3, y + 2, ch, unchecked((int)0xFFFFFFFF), size); }
-                else { c.DrawText(x + 3, y + 2, ch, unchecked((int)0xFFFFFFFF), size); }
                 int k = st * Font.n + i;
                 Font.gx[k] = x; Font.gy[k] = y; Font.gw[k] = w; Font.gh[k] = h; Font.adv[k] = a;
                 x += w + 2;
@@ -51,12 +54,40 @@ public class Font {
             }
             x = 0; y += rowH + 4; rowH = 0;
         }
-        Font.handle = c.BakeSprite("svv_font", 0, 0, Font.AW, Math.Min(Font.AH, y + 4));
+        Font.atlasH = ((y + 4 + 63) / 64) * 64;
+        // 第二遍：画
+        Canvas c = new Canvas(Font.AW, Font.atlasH);
+        c.Clear(0);
+        for (int st = 0; st < 2; st++) {
+            int size = Font.BakeSize[st];
+            for (int i = 0; i < Font.n; i++) {
+                int k = st * Font.n + i;
+                if (st == 1) { c.DrawTextBold(Font.gx[k] + 3, Font.gy[k] + 2, chars[i], unchecked((int)0xFFFFFFFF), size); }
+                else { c.DrawText(Font.gx[k] + 3, Font.gy[k] + 2, chars[i], unchecked((int)0xFFFFFFFF), size); }
+            }
+        }
+        // 缺字检测：常规体每个非空白字的格子里必须有像素（系统字体回退失败时整格透明）
+        nint px = zan_gui_get_pixels(c.SurfaceId());
+        if (px != 0) {
+            Span<int> pix = new Span<int>(px, Font.AW * Font.atlasH);
+            for (int i = 0; i < Font.n; i++) {
+                string ch = chars[i];
+                if (ch == " " || ch == "\u3000") { continue; }
+                bool any = false;
+                for (int yy = Font.gy[i]; yy < Font.gy[i] + Font.gh[i] && !any; yy++) {
+                    int row = yy * Font.AW;
+                    for (int xx = Font.gx[i]; xx < Font.gx[i] + Font.gw[i]; xx++) { if (((pix[row + xx] >> 24) & 255) != 0) { any = true; break; } }
+                }
+                if (!any) { Font.blankGlyphs++; if (Font.blankList.Length < 120) { Font.blankList = Font.blankList + ch; } }
+            }
+        }
+        Font.handle = c.BakeSprite("svv_font", 0, 0, Font.AW, Font.atlasH);
         Font.sb = SpriteBatch.Create(512);
         Font.ready = Font.handle > 0;
         return Font.ready;
     }
 
+    public static int CharCount() { return Font.n; }
     static int Style(bool bold) { return bold ? 1 : 0; }
 
     // 物理像素宽度

@@ -19,6 +19,12 @@ glyph = os.path.join(root, '..', '..', 'common', 'input', 'src', 'Glyph.zan')
 if os.path.exists(glyph):
     for lit in re.findall(r'"((?:[^"\\\n]|\\.)*)"', open(glyph, encoding='utf-8').read()):
         chars.update(ch for ch in lit if ord(ch) > 127)
+# 全部语言包（10 种语言：假名、谚文、西里尔、拉丁重音…）
+langdir = os.path.join(root, '..', 'lang')
+for f in sorted(os.listdir(langdir)) if os.path.isdir(langdir) else []:
+    if f.endswith('.json'):
+        for v in __import__('json').load(open(os.path.join(langdir, f), encoding='utf-8')).values():
+            chars.update(ch for ch in v if ord(ch) > 127)
 extra = "，。：；！？、（）「」《》·—…％＋－×÷①②③④⑤零一二三四五六七八九十百千万亿"
 chars.update(extra)
 s = ''.join(sorted(chars))
@@ -26,4 +32,10 @@ out = os.path.join(root, 'view', 'Charset.zan')
 with open(out, 'w', encoding='utf-8') as fh:
     fh.write('namespace Svv;\n\n// 由 scripts/gen_charset.py 生成，勿手改。位图字库字表（ASCII 另行全量烘焙）。\n')
     fh.write('public class Charset {\n    public static string All = "' + s + '";\n}\n')
+# loc-fonts --atlas 用的码点清单（第 2 行空格分隔；ASCII 由运行期另行烘焙）
+atlas = os.path.join(root, '..', 'fonts', 'atlas-charset.txt')
+os.makedirs(os.path.dirname(atlas), exist_ok=True)
+with open(atlas, 'w', encoding='utf-8') as fh:
+    fh.write('survivors bitmap font atlas (src/view/Font.zan bakes ASCII 32-126 + these code points)\n')
+    fh.write(' '.join(str(ord(c)) for c in s) + '\n')
 print(len(s), 'chars ->', out)
