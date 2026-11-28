@@ -334,7 +334,7 @@ public class Loop : IGuiHostLoop {
         // 真窗口截图（异步）：静态界面用来核对实际上屏像素
         string ws = Environment.GetEnvironmentVariable("SVV_WINSHOT");
         if (ws != null && ws != "") {
-            if (this.frames == 30) { string st = Environment.GetEnvironmentVariable("SVV_WINSHOT_STATE"); if (st == "select") { g.Go(Game.SSelect); } else if (st == "settings") { g.OpenSettings(Game.SMenu); } }
+            if (this.frames == 30) { string st = Environment.GetEnvironmentVariable("SVV_WINSHOT_STATE"); if (st == "select") { g.Go(Game.SSelect); } else if (st == "settings") { g.OpenSettings(Game.SMenu); } else if (st == "level") { g.NewRun(0); g.world.time = 400; for (int q = 0; q < 300; q++) { g.world.Step(World.FixedDt); } g.world.pendingLevels = 1; } }
             if (this.frames == 120) { Snap.Window(ws); }
             if (this.frames == 220) { host.RequestStop(); }
         }
