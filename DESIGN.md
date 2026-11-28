@@ -131,6 +131,8 @@
 
 **负载敏感性**：同一台机器在其他进程满载（load average ≈ 31，多个编译器并行）时复测，GL 窗口 60fps 稳定档降到 **6 000 实体**（8 000 → 54fps，12 000 → 34fps；逻辑+提交仍只有 2.3ms，瓶颈在 GPU/合成器争用），见 `bench/bench-gl-window-under-load.txt`。对外承诺按保守值：**中端机 60fps ≥ 6 000 同屏实体**。
 
+**接入公共层后复测（2026-11-27 晚，load≈4）**：GL 窗口 6 000 实体稳定 60fps（p95 17.1ms）；8 000 档均值被一次长卡顿拉到 60ms，但 p95 仅 18.6ms；12 000 档 52.6fps。CPU 离屏 1 000 实体 12.5ms（80fps）/ 2 000 实体 35fps。结论不变，见 `bench/*-v4.txt`。（复测时修掉一个基准自身的 bug：画质上限会让基准补粒子的循环卡死。）
+
 2560×1440（Retina 全屏量级，离屏）：CPU 软光栅 500 实体即 10.4ms、1 000 实体 23ms（43fps）——**CPU 档在高分屏上只能撑 ~600 实体**；GL 档 CPU 侧提交成本约 0.9µs/实体（16 000 实体 14.5ms 提交），GPU 侧须以窗口实测为准。
 
 ### 结论
@@ -216,11 +218,55 @@ SVV_AUTO=4 ./build/survivors        # 挂机演示（4 倍速）
 ./sim.sh                            # 自动挂机仿真（SIM_RUNS=6 SIM_META=0 SIM_SKILL=1.0）
 ./bench.sh                          # 同屏实体基准（窗口 GL / 窗口 CPU / 离屏）
 ./tour.sh                           # 巡演截图 → build/shots/*.png
+./package.sh                        # macOS .app/zip/dmg（本机链接 + 冒烟）
 ```
 
 操作：WASD/方向键移动，1/2/3(/4) 选升级，R 刷新，Esc/P 暂停，M 静音，F3 性能面板。存档 `~/.yaochao/profile.txt`（`SVV_SAVE_DIR` 可改）。
 
-## 13. 最大风险与下一步
+## 14. 商业化公共层接入（common/platform · steam · input）
+
+| 模块 | 接入点 | 状态 |
+|---|---|---|
+| 存档 | `src/view/Profile.zan`：`AppPaths.SaveFile("profile")` + `SafeSave`（版本 2、CRC32、原子写、`.bak` 恢复、全坏另存 `.corrupt`）；首启自动迁移旧版 `~/.yaochao/profile.txt`（改名 `.migrated` 保留） | **已测**（`tests/save.zan` 7 项） |
+| 设置 | `Platform.Settings`（`settings.json`）：显示模式 / 窗口尺寸 / 帧率上限（FrameLimiter）/ 垂直同步（仅记偏好，引擎不可控）/ 四路音量 / 粒子质量（自动·高·中·低，按第 7 节基准分档：低档粒子上限 300 且关地面纹理与飘字、中档 3000、高档 8000）/ 渲染后端（重启生效）/ 语言 / 7 个动作改键（`KeyRebind`，冲突交换） | **已测**（窗口截图核对界面；无窗口测试用手柄改一项并落盘） |
+| 本地化 | `Platform.Loc`：源语言简体中文写在代码里，英文包内嵌后写到 `AppPaths.Cache()/lang` | 菜单/设置/暂停/提示**已有英文**；法器/妖物/角色名与描述**未翻译** |
+| 成就 | 29 个（`src/view/Achievements.zan`），本地 `Meta.ach` + `AchievementMap` → Steam API 名 `ACH_*`；启动时 `SyncFrom` 补推 | **已测**（`tests/ach.zan` 10 项；假 steam_api 端到端：API 名确实下发到 `SetAchievement`） |
+| Steam 生命周期 | `Steam.Init(0)`（AppID 待申请）/ 每帧 `Pump` / `QuitRequested` 存档退出 / `Shutdown`；Overlay 打开 → 对局自动暂停 | **已测（假库）**；真 Steam 客户端**未测** |
+| 手柄 | `common/input`：左摇杆（径向死区 0.2，保留模拟量可慢走）+ 十字键移动；Start 暂停；X 刷新升级；全部界面（按钮、角色卡、升级卡、设置项）接 `FocusNav`；换屏自动聚焦首个控件；底部按布局显示按钮提示（A/B 或 ×/○） | **已测（虚拟手柄）**：`tests/headless.zan` 无窗口跑 菜单→选角→摇杆移动（含死区）→升级三选一→暂停/继续→进设置改一项；**真手柄未测**（本机无手柄） |
+| 打包 | `./package.sh` → `tools/release/package-mac.sh --native-link`（.app / zip / dmg，ad-hoc 签名，`--smoke 8`） | **已测**：本机链接 .app GL 渲染正常（窗口截图核对：升级卡、文字、成就提示均正确）。**交叉目标 .app（默认 universal 路径）能启动、能过 --smoke，但 GuiHost 始终判窗口不可见，Render 从不调用 → 画面空白**（arm64 与 Rosetta x64 都如此） |
+
+公共层发现的问题（已在本项目绕行，需各模块维护方处理）：
+- `FocusNav.Reset()` 不清当帧的 confirm/back：同一帧换屏后，后续登记的控件拿到下标 0 会被连锁"激活"（菜单一按 A 会一路跳到最后一个按钮的界面）。绕行：`Game.navFrozen` 冻结到下一帧。
+- `FocusNav.SetFocus(0)` 紧跟 `Reset()` 无效：下一次 `Begin()` 用上一帧（空）布局把焦点夹成 -1。绕行：等登记过一帧再设焦点。
+- `tools/release` 交叉目标产物不渲染（见上表）；`--smoke` 只看进程是否存活，查不出这类问题——建议冒烟加"Render 是否被调用/精灵数 > 0"的判据（本作 `SVV_SMOKE` 已带）。
+- 新运行时（2026-11-27 起）GL 后端下离屏 `Canvas.Dump` 全黑；窗口模式正常。巡演截图默认改用 CPU 离屏。
+- 本机锁屏时 GuiHost 卡在 WaitEvent，窗口类测试全部不推进；`tests/headless.zan` 绕开 GuiHost，锁屏也能跑界面级测试。
+
+## 15. Steam 上架清单
+
+| # | 项 | 状态 |
+|---|---|---|
+| 1 | Steamworks 账号、AppID、商店页（含 5 张截图、预告片、胶囊图） | ❌ 未做（需用户） |
+| 2 | 真实 AppID 写入 `Loop.SteamAppId`，发行版改 `InitOrRestart` | ❌ 待 AppID |
+| 3 | Steamworks 后台建 29 个成就（API 名见 `Achievements.SteamName`），`MissingOnSteam()` 为空 | ❌ 待后台；本地映射已测 |
+| 4 | Steam Auto-Cloud：`saves/` 目录（macOS `~/Library/Application Support/Yaochao/saves`，Windows `%APPDATA%/ZanGames/Yaochao/saves`） | ❌ 待后台配置；存档已在 AppPaths 下 |
+| 5 | `libsteam_api.dylib/.dll/.so` 随包（`package-mac.sh --steam-sdk`） | ❌ 待 SDK |
+| 6 | 真 Steam 客户端验证：Init/成就弹窗/Overlay 注入（macOS GL 路径）/QuitRequested | ❌ 未测（只测了假库） |
+| 7 | macOS 包：.app/zip/dmg + 冒烟 | ✅ 本机链接 arm64；⚠ universal（交叉目标）不渲染，等 tools/release 修 |
+| 8 | Developer ID 签名 + 公证（hardened runtime 下 Overlay 需要的 entitlement 待实测） | ❌ 需用户开发者账号 |
+| 9 | Windows 构建（win-x64 交叉编译目前在引擎内部报错）+ DirectX/GL present 路径与 Overlay | ❌ 阻塞于引擎 |
+| 10 | Linux / Steam Deck 构建与 Deck Verified（手柄全程可玩 ✅，1280×800 布局、屏幕键盘不需要） | ❌ 未构建 |
+| 11 | 手柄：Full Controller Support（全部界面焦点导航 + 按钮提示） | ✅ 代码完成、虚拟手柄已测；⚠ 真手柄未测 |
+| 12 | 设置菜单（显示/音量/改键/语言/画质） | ✅ |
+| 13 | 存档安全（原子写、备份、迁移） | ✅ |
+| 14 | 本地化：英文全文（法器/妖物/角色/描述）、繁中 | ⚠ 仅菜单/设置 |
+| 15 | 字体授权：当前文字是运行时用系统字体烘焙的位图字——**发行前必须换成 OFL 字体**（`common/platform/tools/bake_cjk_font_ofl.py`，需提供 Noto Sans SC / 思源黑体静态字重 + OFL.txt） | ❌ 需用户提供字体文件 |
+| 16 | 第三方许可清单（`tools/release/third-party-licenses.py`） | ❌ 未跑 |
+| 17 | 内容量：EA 目标 3 地图 / 8 角色 / 40 法器形态（第 11 节） | ❌ 当前 1/4/25 |
+| 18 | 平衡与手感：人工试玩、角色间胜率差（第 10 节） | ⚠ 只有机器人数据 |
+| 19 | 测试：`./smoke.sh` 全绿（逻辑、存档、成就、无窗口手柄、CPU/GL 离屏渲染、假 Steam） | ✅ |
+
+## 16. 最大风险与下一步
 
 **最大风险**
 1. **GL 后端在 macOS 上的可靠性**：文字管线已坏（已绕行），说明 GL 档在 Mac 上测试覆盖不足；Windows/Steam Deck（Linux）GL 未实测。CPU 兜底档只能撑 ~1k 实体，若某平台 GL 不可用，后期画面要降级（粒子减半、关地面纹理）。

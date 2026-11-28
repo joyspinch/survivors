@@ -12,6 +12,7 @@ using Steam;
 
 public delegate void SvvPushOverlayFn(int active);
 public delegate nint SvvTraceFn();
+public delegate void SvvVoidFn();
 
 public class Snap {
     [DllImport("zan_gui")]
@@ -66,7 +67,7 @@ public class Bench {
         while (w.pn < p) {
             double a = this.rng.Angle();
             w.Particle(w.px + this.rng.Between(-hw, hw), w.py + this.rng.Between(-hh, hh), Math.Cos(a) * 40, Math.Sin(a) * 40, this.rng.Between(0.6, 1.6), this.rng.Between(0.6, 1.4), 1 + this.rng.Range(7), 0.5);
-            if (w.pn >= World.PCap) { break; }
+            if (w.pn >= World.PCap || w.pn >= w.partCap) { break; }
         }
     }
 
@@ -191,6 +192,7 @@ public class Loop : IGuiHostLoop {
             this.game.NewRun(0);
             this.game.world.noSpawn = true;
             Game.QualityTo(this.game.world, Game.QHigh);   // 基准恒用满特效
+            this.game.world.partCap = World.PCap;           // 不受画质上限约束（否则 Fill 补粒子会死循环）
             this.game.render.flatGround = Canvas.Backend() != "gl" || Environment.GetEnvironmentVariable("SVV_FLAT") == "1";
             this.game.showPerf = true;
             Console.WriteLine("BENCH start backend=" + Canvas.Backend());
@@ -367,6 +369,10 @@ public class Loop : IGuiHostLoop {
             this.stFrame++;
             if (this.stFrame == 5) {
                 bool paused = g.state == Game.SPause;
+                // 假库 trace 缓冲 64KB，每帧 Pump 都记录：解锁前清空，避免高帧率下写满
+                nint hc = Interop.Load(Environment.GetEnvironmentVariable("ZAN_STEAM_LIB"));
+                SvvVoidFn clr = (SvvVoidFn)Interop.Symbol(hc, "FakeSteam_ClearTrace");
+                clr();
                 Achievements.Unlock(g.meta, 0);
                 this.stFrame = 1000;
                 this.stCheck = paused;
