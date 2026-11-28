@@ -1,0 +1,23 @@
+using System;
+using System.Collections.Generic;
+using Svv;
+
+// 打印数据表的动态本地化键 → 中文（scripts/lang_sync.py 用来补齐 lang/zh-Hans.json）。
+public class LangKeys {
+    static string Esc(string s) { return s.Replace("\\", "\\\\").Replace("\"", "\\\""); }
+    static void P(string k, string v) { Console.WriteLine(k + "\t" + v); }
+    public static void Main() {
+        Defs.Init();
+        for (int i = 0; i < Defs.W.Count; i++) { P("weapon." + Defs.W[i].key + ".name", Defs.W[i].name); P("weapon." + Defs.W[i].key + ".desc", Defs.W[i].desc); }
+        for (int i = 0; i < Defs.P.Count; i++) { P("passive." + Defs.P[i].key + ".name", Defs.P[i].name); P("passive." + Defs.P[i].key + ".desc", Defs.P[i].desc); }
+        for (int i = 0; i < Defs.E.Count; i++) { P("enemy." + Defs.E[i].key + ".name", Defs.E[i].name); }
+        for (int i = 0; i < Defs.C.Count; i++) { P("char." + Defs.C[i].key + ".name", Defs.C[i].name); P("char." + Defs.C[i].key + ".title", Defs.C[i].title); P("char." + Defs.C[i].key + ".desc", Defs.C[i].desc); }
+        for (int e = 0; e < 5; e++) { P("elem." + Convert.ToString(e), Defs.ElemName[e]); P("elem." + Convert.ToString(e) + ".full", Defs.ElemName[e] + "行"); }
+        for (int i = 0; i < 10; i++) { P("talent." + Meta.TKey[i] + ".name", Meta.TName[i]); P("talent." + Meta.TKey[i] + ".desc", Meta.TDesc[i]); }
+        for (int i = 0; i < Achievements.Count; i++) { P(Achievements.Key(i) + ".name", Achievements.Name[i]); P(Achievements.Key(i) + ".desc", Achievements.Desc[i]); }
+        string[] acts = new string[] { "up", "down", "left", "right", "pause", "reroll", "mute" };
+        string[] actz = new string[] { "向上移动", "向下移动", "向左移动", "向右移动", "暂停", "刷新升级", "静音" };
+        for (int i = 0; i < acts.Length; i++) { P("act." + acts[i], actz[i]); }
+        P("set.master", "总音量"); P("set.music", "音乐"); P("set.sfx", "音效"); P("set.voice", "语音（暂无）");
+    }
+}

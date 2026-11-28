@@ -99,7 +99,7 @@ public partial class World {
                 double a = M.TAU * k / n;
                 this.SpawnEnemy(Defs.EPaper, this.px + Math.Cos(a) * 560, this.py + Math.Sin(a) * 560, false);
             }
-            this.Banner("纸人围城");
+            this.Banner(Lx.T("banner.paper", "纸人围城"));
         } else if (kind == 1) {
             // 蝠群过境：从一侧涌来
             int n = this.time < 500 ? 60 : 100;
@@ -110,18 +110,18 @@ public partial class World {
                 double cy = this.py + Math.Sin(a) * 760 + Math.Cos(a) * off;
                 this.SpawnEnemy(Defs.EBat, cx + this.rng.Between(-60, 60), cy + this.rng.Between(-60, 60), false);
             }
-            this.Banner("蝠群过境");
+            this.Banner(Lx.T("banner.bats", "蝠群过境"));
         } else if (kind == 2) {
             // 狐火夜行
             for (int k = 0; k < 24; k++) { this.SpawnAtRing(Defs.EFox); }
-            this.Banner("狐火夜行");
+            this.Banner(Lx.T("banner.fox", "狐火夜行"));
         } else if (kind == 3) {
             // 石傀合围
             for (int k = 0; k < 16; k++) {
                 double a = M.TAU * k / 16;
                 this.SpawnEnemy(Defs.EGolem, this.px + Math.Cos(a) * 620, this.py + Math.Sin(a) * 620, false);
             }
-            this.Banner("石傀合围");
+            this.Banner(Lx.T("banner.golems", "石傀合围"));
         } else if (kind == 4) {
             this.SpawnBoss();
         }
@@ -139,7 +139,7 @@ public partial class World {
             this.bossHp = this.ehp[i];
             this.bossMax = this.ehp[i];
         }
-        this.Banner("妖王降临 · 赤面山魈");
+        this.Banner(Lx.T("banner.boss", "妖王降临 · 赤面山魈"));
         this.shake = 0.8;
         this.evBoom++;
     }

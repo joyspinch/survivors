@@ -24,6 +24,10 @@ public class Achievements {
         "ACH_FUSE_WINDTHUNDER", "ACH_FUSE_FIREWHEEL", "ACH_FUSE_FROSTVINE",
         "ACH_NOHIT_5MIN", "ACH_BOSS_NOHIT", "ACH_KILLS_1K", "ACH_KILLS_20K", "ACH_KILLS_TOTAL_100K", "ACH_LEVEL_50", "ACH_ROOT_MAX", "ACH_TALENT_MAX", "ACH_ALL_EVOLVED" };
 
+    public static string Key(int id) { return "ach." + Achievements.SteamName[id].Substring(4).ToLower(); }
+    public static string NameL(int id) { return Tx.T(Achievements.Key(id) + ".name", Achievements.Name[id]); }
+    public static string DescL(int id) { return Tx.T(Achievements.Key(id) + ".desc", Achievements.Desc[id]); }
+
     public static AchievementMap steamMap;
     public static List<string> toasts = new List<string>();
     public static double toastT;
@@ -43,7 +47,7 @@ public class Achievements {
         if (id < 0 || id >= Achievements.Count || m.ach[id] != 0) { return; }
         m.ach[id] = 1;
         m.Save();
-        Achievements.toasts.Add(Achievements.Name[id]);
+        Achievements.toasts.Add(Achievements.NameL(id));
         if (Achievements.steamMap != null) { Achievements.steamMap.Unlock(id); }
     }
 

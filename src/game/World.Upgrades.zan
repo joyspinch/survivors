@@ -90,14 +90,14 @@ public partial class World {
             WeaponInst nw = new WeaponInst(c.id);
             this.weapons[c.slot] = nw;
             this.everHad[c.id] = true;
-            this.Banner("法器进化 · " + Defs.W[c.id].name);
+            this.Banner(Lx.F("banner.evolve", "法器进化 · {0}", Defs.WName(c.id)));
         } else if (c.kind == Choice.Fuse) {
             // 合成：保留前一槽，移除后一槽 → 腾出法器格
             WeaponInst nw = new WeaponInst(c.id);
             this.weapons[c.slot] = nw;
             this.weapons.RemoveAt(c.slot2);
             this.everHad[c.id] = true;
-            this.Banner("符咒合成 · " + Defs.W[c.id].name);
+            this.Banner(Lx.F("banner.fuse", "符咒合成 · {0}", Defs.WName(c.id)));
         } else if (c.kind == Choice.Heal) {
             this.hp = Math.Min(this.maxHp, this.hp + 30);
         } else if (c.kind == Choice.Stones) {
@@ -110,7 +110,7 @@ public partial class World {
         this.RollChoices();
         for (int i = 0; i < this.choices.Count; i++) {
             Choice c = this.choices[i];
-            if (c.kind == Choice.Evolve || c.kind == Choice.Fuse) { this.ApplyChoice(c); return Defs.W[c.id].name; }
+            if (c.kind == Choice.Evolve || c.kind == Choice.Fuse) { this.ApplyChoice(c); return Defs.WName(c.id); }
         }
         for (int s = 0; s < this.weapons.Count; s++) {
             WeaponInst w = this.weapons[s];
@@ -118,7 +118,7 @@ public partial class World {
             if (d.IsBase() && d.evoTo >= 0 && w.lv >= d.maxLv && this.plv[d.evoPassive] > 0) {
                 Choice c = new Choice(Choice.Evolve, d.evoTo); c.slot = s;
                 this.ApplyChoice(c);
-                return Defs.W[c.id].name;
+                return Defs.WName(c.id);
             }
         }
         // 随机升级一件未满级法器
@@ -127,41 +127,43 @@ public partial class World {
         if (cand.Count > 0) {
             int s = cand[this.rng.Range(cand.Count)];
             this.weapons[s].lv++;
-            return this.weapons[s].Def().name + " 升至 " + Convert.ToString(this.weapons[s].lv) + " 级";
+            return Lx.F("chest.levelup", "{0} 升至 {1} 级", Defs.WName(this.weapons[s].id), Convert.ToString(this.weapons[s].lv));
         }
         this.stonesRun += 15;
-        return "灵石 +15";
+        return Lx.F("chest.stones", "灵石 +{0}", "15");
     }
 
     public string ChoiceTitle(Choice c) {
-        if (c.kind == Choice.NewWeapon || c.kind == Choice.UpWeapon || c.kind == Choice.Evolve || c.kind == Choice.Fuse) { return Defs.W[c.id].name; }
-        if (c.kind == Choice.Passive) { return Defs.P[c.id].name; }
-        if (c.kind == Choice.Heal) { return "仙桃"; }
-        return "灵石";
+        if (c.kind == Choice.NewWeapon || c.kind == Choice.UpWeapon || c.kind == Choice.Evolve || c.kind == Choice.Fuse) { return Defs.WName(c.id); }
+        if (c.kind == Choice.Passive) { return Defs.PName(c.id); }
+        if (c.kind == Choice.Heal) { return Lx.T("choice.heal", "仙桃"); }
+        return Lx.T("choice.stones", "灵石");
     }
     public string ChoiceTag(Choice c) {
-        if (c.kind == Choice.NewWeapon) { return "新法器"; }
-        if (c.kind == Choice.UpWeapon) { return "Lv " + Convert.ToString(this.weapons[c.slot].lv + 1); }
-        if (c.kind == Choice.Evolve) { return "进化"; }
-        if (c.kind == Choice.Fuse) { return "合成"; }
-        if (c.kind == Choice.Passive) { return this.plv[c.id] == 0 ? "新心法" : "Lv " + Convert.ToString(this.plv[c.id] + 1); }
+        if (c.kind == Choice.NewWeapon) { return Lx.T("choice.tag.new_weapon", "新法器"); }
+        if (c.kind == Choice.UpWeapon) { return Lx.F("choice.tag.level", "Lv {0}", Convert.ToString(this.weapons[c.slot].lv + 1)); }
+        if (c.kind == Choice.Evolve) { return Lx.T("choice.tag.evolve", "进化"); }
+        if (c.kind == Choice.Fuse) { return Lx.T("choice.tag.fuse", "合成"); }
+        if (c.kind == Choice.Passive) { return this.plv[c.id] == 0 ? Lx.T("choice.tag.new_passive", "新心法") : Lx.F("choice.tag.level", "Lv {0}", Convert.ToString(this.plv[c.id] + 1)); }
         return "";
     }
+    // 升级描述由若干短语拼成"清单"：短语各自是模板，分隔符也走语言包（中文"，"/西文", "）
     public string ChoiceDesc(Choice c) {
-        if (c.kind == Choice.NewWeapon) { return Defs.W[c.id].desc; }
+        if (c.kind == Choice.NewWeapon) { return Defs.WDesc(c.id); }
         if (c.kind == Choice.UpWeapon) {
             int nl = this.weapons[c.slot].lv + 1;
-            string s = "伤害 +" + Convert.ToString((int)Math.Round(Defs.W[c.id].dmgLv * 100)) + "%";
-            if (nl == 3 || nl == 6) { s = s + "，数量 +1"; }
-            if (nl == 5) { s = s + "，穿透 +1"; }
-            s = s + "，范围与冷却提升";
-            if (nl == 8 && Defs.W[c.id].evoTo >= 0) { s = s + "。满级后配「" + Defs.P[Defs.W[c.id].evoPassive].name + "」可进化"; }
+            string sep = Lx.T("list.sep", "，");
+            string s = Lx.F("up.dmg", "伤害 +{0}%", Convert.ToString((int)Math.Round(Defs.W[c.id].dmgLv * 100)));
+            if (nl == 3 || nl == 6) { s = s + sep + Lx.T("up.count", "数量 +1"); }
+            if (nl == 5) { s = s + sep + Lx.T("up.pierce", "穿透 +1"); }
+            s = s + sep + Lx.T("up.scale", "范围与冷却提升");
+            if (nl == 8 && Defs.W[c.id].evoTo >= 0) { s = Lx.F("up.with_evo_hint", "{0}。满级后配「{1}」可进化", s, Defs.PName(Defs.W[c.id].evoPassive)); }
             return s;
         }
-        if (c.kind == Choice.Evolve) { return Defs.W[c.id].desc; }
-        if (c.kind == Choice.Fuse) { return Defs.W[c.id].desc + "（两件合一，腾出一格）"; }
-        if (c.kind == Choice.Passive) { return Defs.P[c.id].desc; }
-        if (c.kind == Choice.Heal) { return "回复 30 点生命"; }
-        return "获得 10 灵石";
+        if (c.kind == Choice.Evolve) { return Defs.WDesc(c.id); }
+        if (c.kind == Choice.Fuse) { return Lx.F("up.fuse_desc", "{0}（两件合一，腾出一格）", Defs.WDesc(c.id)); }
+        if (c.kind == Choice.Passive) { return Defs.PDesc(c.id); }
+        if (c.kind == Choice.Heal) { return Lx.F("choice.heal.desc", "回复 {0} 点生命", "30"); }
+        return Lx.F("choice.stones.desc", "获得 {0} 灵石", "10");
     }
 }

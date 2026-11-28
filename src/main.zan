@@ -157,6 +157,7 @@ public class Loop : IGuiHostLoop {
         Game.DefaultBindings(this.settings);
         this.settings.Load();
         Loc.InitGame(this.settings);
+        Lx.tr = (string k, string z) => Loc.TOr(k, z);   // 逻辑层文案（法器/妖物/横幅…）也走语言包
         Console.WriteLine("lang=" + Loc.Language() + " sample=" + Tx.T("menu.start", "开 始 修 行"));   // lang/（内嵌）+ 设置或系统语言；ZAN_LANG 强制（测试/伪本地化）
         if (Environment.GetEnvironmentVariable("ZAN_LANG") == null || Environment.GetEnvironmentVariable("ZAN_LANG") == "") { this.settings.Save(); }
         string gl = Environment.GetEnvironmentVariable("SVV_GL");
@@ -323,7 +324,7 @@ public class Loop : IGuiHostLoop {
         G.Begin(c, host.StageWidth(), host.StageHeight());
         if (this.off != null) {
             G.Rect(-G.ox, -G.oy, G.stageW, G.stageH, unchecked((int)0xFF101214));
-            G.TextC(640, 360, "离屏渲染模式（测试）", unchecked((int)0xFFB0A488), 24, true);
+            G.TextC(640, 360, "offscreen render mode (test)", unchecked((int)0xFFB0A488), 24, true);
             return;
         }
         long t0 = Stopwatch.GetMicroseconds();

@@ -339,7 +339,7 @@ public partial class World {
                 this.revives--;
                 this.hp = this.maxHp * 0.5;
                 this.invuln = 2.5;
-                this.Banner("回生 · 原地复苏");
+                this.Banner(Lx.T("banner.revive", "回生 · 原地复苏"));
                 this.ClearAround(260);
             } else {
                 this.hp = 0;
@@ -499,7 +499,7 @@ public partial class World {
             this.evBoom++;
             this.shake = 1.0;
             this.won = true;
-            this.Banner("妖王伏诛 · 问道功成");
+            this.Banner(Lx.T("banner.victory", "妖王伏诛 · 问道功成"));
             return;
         }
         double xpv = d.xp;

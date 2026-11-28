@@ -34,6 +34,7 @@ public class WF {
 
 public class WDef {
     public int id;
+    public string key = "";    // 本地化键（weapon.<key>.name 等，见 lang/zh-Hans.json）
     public string name;
     public string desc;
     public int beh;
@@ -63,6 +64,7 @@ public class WDef {
 
 public class PDef {
     public int id;
+    public string key = "";    // 本地化键（weapon.<key>.name 等，见 lang/zh-Hans.json）
     public string name;
     public string desc;
     public int maxLv;
@@ -70,6 +72,7 @@ public class PDef {
 
 public class EDef {
     public int id;
+    public string key = "";    // 本地化键（weapon.<key>.name 等，见 lang/zh-Hans.json）
     public string name;
     public double hp;
     public double speed;
@@ -83,6 +86,7 @@ public class EDef {
 
 public class CDef {
     public int id;
+    public string key = "";    // 本地化键（weapon.<key>.name 等，见 lang/zh-Hans.json）
     public string name;
     public string title;
     public string desc;
@@ -204,6 +208,11 @@ public class Defs {
         string[] g1 = new string[] { "万", "劫", "刚", "乌", "冥", "星", "虚", "笼", "鼓", "翻", "引", "轮", "霜" };
         for (int i = 0; i < g1.Length; i++) { Defs.W[Defs.BaseCount + i].glyph = g1[i]; }
 
+        string[] wk = new string[] { "sword", "thunder", "aura", "crow", "ice", "jade", "whisk", "vine", "bell", "seal", "coin", "wind",
+            "sword_evo", "thunder_evo", "aura_evo", "crow_evo", "ice_evo", "jade_evo", "whisk_evo", "vine_evo", "bell_evo", "seal_evo",
+            "windthunder", "firewheel", "frostvine" };
+        for (int i = 0; i < wk.Length; i++) { Defs.W[i].key = wk[i]; }
+
         // ---------- 心法（被动） ----------
         Defs.P = new List<PDef>();
         Defs.Pa("剑意", "伤害 +10%");
@@ -216,6 +225,9 @@ public class Defs {
         Defs.Pa("聚灵", "拾取范围 +25%");
         Defs.Pa("金钟", "护甲 +1");
         Defs.Pa("机缘", "幸运 +10%、经验 +6%");
+
+        string[] pk = new string[] { "might", "haste", "vigor", "area", "amount", "speed", "regen", "magnet", "armor", "luck" };
+        for (int i = 0; i < pk.Length; i++) { Defs.P[i].key = pk[i]; }
 
         // ---------- 妖物 ----------
         Defs.E = new List<EDef>();
@@ -232,13 +244,30 @@ public class Defs {
         Defs.En("树妖",   380, 22,  24, 16, 8, 0.9, Defs.AiTree,   0xFF4A7A3A);
         Defs.En("赤面山魈", 55000, 64, 46, 30, 0, 1.0, Defs.AiBoss, 0xFFC03030);
 
+        string[] ek = new string[] { "wisp", "imp", "bat", "hop", "paper", "fox", "spider", "skel", "golem", "tree", "boss" };
+        for (int i = 0; i < ek.Length; i++) { Defs.E[i].key = ek[i]; }
+
         // ---------- 角色 ----------
         Defs.C = new List<CDef>();
         Defs.Ch("云澈", "剑修", "起手青锋飞剑；伤害 +10%",            0, 100, 1.00, 1.10, 1.00, 1.00, 0, 0,   0xFF8EC8F0);
         Defs.Ch("青棠", "符修", "起手掌心雷符；冷却 -10%，生命 80",   1, 80,  1.05, 1.00, 0.90, 1.00, 0, 0,   0xFFC89CFF);
         Defs.Ch("石敢", "体修", "起手护体罡气；生命 140，护甲 +1，移速 -8%", 2, 140, 0.92, 1.00, 1.00, 1.00, 1, 0, 0xFFE8C56A);
         Defs.Ch("赤霄", "丹修", "起手火鸦符；范围 +15%（需 300 灵石解锁）", 3, 100, 1.00, 1.00, 1.00, 1.15, 0, 300, 0xFFFF8A4A);
+        string[] ck = new string[] { "yunche", "qingtang", "shigan", "chixiao" };
+        for (int i = 0; i < ck.Length; i++) { Defs.C[i].key = ck[i]; }
     }
+
+    // ---- 本地化访问器（显示一律走这里；.name/.desc 字段是源语言中文缺省值）----
+    public static string WName(int id) { WDef d = Defs.W[id]; return Lx.T("weapon." + d.key + ".name", d.name); }
+    public static string WDesc(int id) { WDef d = Defs.W[id]; return Lx.T("weapon." + d.key + ".desc", d.desc); }
+    public static string PName(int id) { PDef d = Defs.P[id]; return Lx.T("passive." + d.key + ".name", d.name); }
+    public static string PDesc(int id) { PDef d = Defs.P[id]; return Lx.T("passive." + d.key + ".desc", d.desc); }
+    public static string EName(int id) { EDef d = Defs.E[id]; return Lx.T("enemy." + d.key + ".name", d.name); }
+    public static string CName(int id) { CDef d = Defs.C[id]; return Lx.T("char." + d.key + ".name", d.name); }
+    public static string CTitle(int id) { CDef d = Defs.C[id]; return Lx.T("char." + d.key + ".title", d.title); }
+    public static string CDesc(int id) { CDef d = Defs.C[id]; return Lx.T("char." + d.key + ".desc", d.desc); }
+    public static string Elem(int e) { return Lx.T("elem." + Convert.ToString(e), Defs.ElemName[e]); }
+    public static string ElemFull(int e) { return Lx.T("elem." + Convert.ToString(e) + ".full", Defs.ElemName[e] + "行"); }
 
     static void Pa(string name, string desc) {
         PDef p = new PDef();

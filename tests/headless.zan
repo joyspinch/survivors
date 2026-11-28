@@ -42,6 +42,7 @@ public class Headless {
         Game.DefaultBindings(st);
         st.Load();
         Loc.InitGame(st);
+        Lx.tr = (string k, string z) => Loc.TOr(k, z);   // 逻辑层文案（法器/妖物/横幅…）也走语言包
         vb = new VirtualBackend();
         Pads.Init(vb);
         vb.Connect(0, Layout.Xbox, "Virtual Xbox");

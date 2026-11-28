@@ -18,7 +18,7 @@ public partial class Game {
     string rebindMsg = "";
 
     public static string[] Actions = new string[] { "up", "down", "left", "right", "pause", "reroll", "mute" };
-    static string[] ActZh = new string[] { "向上移动", "向下移动", "向左移动", "向右移动", "暂停", "刷新升级", "静音" };
+    static string[] ActZh = new string[] { "向上移动", "向下移动", "向左移动", "向右移动", "暂停", "刷新升级", "静音" };   // act.<动作> 的中文缺省值
     static int[] FpsCaps = new int[] { 0, 30, 60, 120, 144 };
 
     // 粒子质量：基准实测 GL ≈12k 同屏实体 60fps、CPU ≈1k → 自动档按后端选
@@ -169,7 +169,7 @@ public partial class Game {
         int be = s.GetInt("backend", 1);
         d = this.Option(lx, 380, lw, Tx.T("set.backend", "渲染后端") + " " + Tx.T("set.restart", "（重启生效）"), be == 1 ? "GPU (GL)" : "CPU");
         if (d != 0) { s.SetInt("backend", 1 - be); changed = true; }
-        G.TextL(lx, 434, "当前 " + Canvas.Backend() + "：GL ≈12k 同屏实体 60fps · CPU ≈1k", unchecked((int)0xFF8A8070), 14, false);
+        G.TextL(lx, 434, Loc.FOr("set.backend_note", "当前 {0}：GL ≈12k 同屏实体 60fps · CPU ≈1k", Canvas.Backend()), unchecked((int)0xFF8A8070), 14, false);
 
         G.TextL(lx, 478, Tx.T("set.lang", "语言 / Language"), unchecked((int)0xFFD8B26A), 20, true);
         d = this.Option(lx, 498, lw, "", Loc.NativeName(Loc.Language()));   // 语言名永远用母语
