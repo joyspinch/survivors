@@ -209,7 +209,7 @@ public class Loop : IGuiHostLoop {
         if ((ap != null && ap != "") || this.smokeSec > 0 || this.tourDir != "") {
             this.game.autoPilot = true;
             this.game.speed = ap != null && ap != "" ? Convert.ToDouble(ap) : 6;
-            if (this.tourDir != "") { this.game.speed = 5; }
+            if (this.tourDir != "") { this.game.speed = 5; this.game.autoPilot = false; }   // 巡演前几步截界面，到第 3 步再交给挂机
         }
         this.automation = this.bench != null || this.off != null || this.game.autoPilot;
         // 窗口模式按设置应用（自动化不动窗口）
@@ -495,7 +495,7 @@ public class Loop : IGuiHostLoop {
         string sdir = Environment.GetEnvironmentVariable("SVV_SAVE_DIR");
         string rep = System.IO.Path.Combine(sdir != null && sdir != "" ? sdir : AppPaths.Logs(), "loc-missing.json");
         Loc.WriteMissingReport(rep);
-        Console.WriteLine("loc-missing " + Convert.ToString(Loc.Missing().Count) + " lang=" + Loc.Language() + " glyphMissing=" + Convert.ToString(Font.missing) + " -> " + rep);
+        Console.WriteLine("loc-missing " + Convert.ToString(Loc.Missing().Count) + " lang=" + Loc.Language() + " glyphMissing=" + Convert.ToString(Font.missing) + (Font.missing > 0 ? " [" + Font.missingList + "]" : "") + " -> " + rep);
         Pads.Shutdown(); Steam.Steam.Shutdown(); }
 }
 

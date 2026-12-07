@@ -260,8 +260,8 @@ public partial class Game {
             bool got = this.meta.ach[i] != 0;
             G.RRect(x, y, 550, 34, 6, got ? unchecked((int)0xE03A3020) : unchecked((int)0xC0201E1C));
             G.Circle(x + 18, y + 17, 7, got ? unchecked((int)0xFFFFD050) : unchecked((int)0xFF4A4640));
-            G.FitL(x + 36, y + 17, Achievements.NameL(i), got ? unchecked((int)0xFFF4E8CC) : unchecked((int)0xFF8A8070), 16, true, 180);
-            G.FitL(x + 224, y + 17, Achievements.DescL(i), got ? unchecked((int)0xFFC8BCA0) : unchecked((int)0xFF6A6458), 14, false, 320);
+            G.Box(x + 34, y + 2, 186, 32, Achievements.NameL(i), got ? unchecked((int)0xFFF4E8CC) : unchecked((int)0xFF8A8070), 15, 10, true, false);
+            G.Box(x + 226, y + 2, 318, 32, Achievements.DescL(i), got ? unchecked((int)0xFFC8BCA0) : unchecked((int)0xFF6A6458), 14, 10, false, false);
         }
         if (this.Button(40, 660, 160, 44, Tx.T("set.back", "返 回"), true) || this.BackHit()) { this.Go(Game.SMenu); }
     }
@@ -344,11 +344,15 @@ public partial class Game {
         this.InkBackdrop();
         G.Circle(640, 200, 120, unchecked((int)0x18C83A2A));
         G.Glow(640, 200, 230, unchecked((int)0xFFC83A2A), 40);
-        G.FitShadowC(640, 190, Tx.T("title.name", "妖 潮 · 问 道"), unchecked((int)0xFFF4E8CC), 84, unchecked((int)0xC0000000), 4, 1000);
-        G.FitC(640, 262, Tx.T("title.tagline", "以 一 人 之 身 ， 渡 万 妖 之 潮"), unchecked((int)0xFFB8A888), 22, false, 900);
+        // 标题最多两行、可缩到 40 号；朱印放在标题正上方（不随标题宽度变化）
+        FitResult tr = G.Fit(Tx.T("title.name", "妖 潮 · 问 道"), 1060, 140, 84, 36, true);
+        double ty0 = 190 - (tr.lines.Count - 1) * tr.lineHeight * 0.5;
+        for (int li = 0; li < tr.lines.Count; li++) { G.TextShadowC(640, ty0 + li * tr.lineHeight, tr.lines[li], unchecked((int)0xFFF4E8CC), tr.size, unchecked((int)0xC0000000), 4 * tr.size / 84); }
+        double tagY = Math.Max(262, ty0 + (tr.lines.Count - 1) * tr.lineHeight + tr.size * 0.55 + 24);
+        G.FitC(640, tagY, Tx.T("title.tagline", "以 一 人 之 身 ， 渡 万 妖 之 潮"), unchecked((int)0xFFB8A888), 22, false, 900);
         // 朱印
-        G.RRect(860, 140, 56, 56, 6, unchecked((int)0xFFC0302A));
-        G.TextC(888, 168, "问", unchecked((int)0xFFF4E8D0), 34, true);
+        G.RRect(612, 52, 56, 56, 6, unchecked((int)0xFFC0302A));
+        G.TextC(640, 80, "问", unchecked((int)0xFFF4E8D0), 34, true);
         double bx = 640 - 130;
         if (this.Button(bx, 318, 260, 50, Tx.T("menu.start", "开 始 修 行"), true)) { this.Go(Game.SSelect); }
         if (this.Button(bx, 378, 260, 50, Tx.T("menu.meta", "洞 府 · 局 外 成 长"), true)) { this.Go(Game.SMeta); }
@@ -597,8 +601,8 @@ public partial class Game {
             int id = ids[i];
             double yy = 200 + i * 34;
             this.WeaponIcon(id, 480, yy, 26, 0);
-            G.FitL(514, yy + 13, Defs.WName(id), unchecked((int)0xFFE8DCC0), 15, false, 100);
-            G.Rect(620, yy + 6, 300 * w.dmgBy[id] / top, 14, Defs.ElemColor[Defs.W[id].elem]);
+            G.FitL(514, yy + 13, Defs.WName(id), unchecked((int)0xFFE8DCC0), 15, false, 176);
+            G.Rect(700, yy + 6, 220 * w.dmgBy[id] / top, 14, Defs.ElemColor[Defs.W[id].elem]);
             G.TextL(930, yy + 13, Fmt.Num(w.dmgBy[id]) + "  " + Fmt.Pct(w.dmgBy[id] / Math.Max(1, w.dmgTotal)), unchecked((int)0xFFB0A488), 14, false);
         }
         // DPS 曲线
@@ -628,8 +632,8 @@ public partial class Game {
         for (int i = 0; i < 10; i++) {
             double y = 188 + i * 43;
             int cost = m.TalentCost(i);
-            G.FitL(84, y + 16, Meta.TNameL(i), unchecked((int)0xFFF4E8CC), 18, true, 140);
-            for (int l = 0; l < Meta.TMax[i]; l++) { G.Rect(150 + l * 14, y + 10, 10, 10, l < m.talent[i] ? unchecked((int)0xFFE8B850) : unchecked((int)0x40FFFFFF)); }
+            G.FitL(84, y + 12, Meta.TNameL(i), unchecked((int)0xFFF4E8CC), 17, true, 200);
+            for (int l = 0; l < Meta.TMax[i]; l++) { G.Rect(84 + l * 14, y + 27, 10, 6, l < m.talent[i] ? unchecked((int)0xFFE8B850) : unchecked((int)0x40FFFFFF)); }
             G.Box(300, y + 4, 250, 30, Meta.TDescL(i), unchecked((int)0xFFB0A488), 15, 10, false, false);
             if (cost < 0) { G.FitR(680, y + 16, Tx.T("meta.maxed", "已圆满"), unchecked((int)0xFF8AC870), 15, true, 118); }
             else if (this.Button(560, y, 120, 34, Loc.FOr("meta.cost", "{0} 灵石", Fmt.I(cost)), m.stones >= cost)) { if (m.BuyTalent(i)) { m.Save(); Sound.Chest(); Achievements.CheckMeta(m); } }
@@ -637,7 +641,7 @@ public partial class Game {
         // 灵根
         this.Panel(730, 130, 490, 340);
         G.FitL(754, 160, Tx.T("meta.roots", "五 行 灵 根"), unchecked((int)0xFFD8B26A), 22, true, 450);
-        G.FitL(754, 186, Tx.T("meta.roots_desc", "每级令该属法器伤害 +4%"), unchecked((int)0xFF9A8E74), 14, false, 450);
+        G.Box(754, 176, 450, 32, Tx.T("meta.roots_desc", "每级令该属法器伤害 +4%"), unchecked((int)0xFF9A8E74), 14, 10, false, false);
         for (int e = 0; e < 5; e++) {
             double y = 210 + e * 50;
             int cost = m.RootCost(e);
