@@ -8,7 +8,7 @@ LANGS=("$@"); [ ${#LANGS[@]} -eq 0 ] && LANGS=(qps zh-Hans zh-Hant en ja ko ru d
 rc=0
 for L in "${LANGS[@]}"; do
   D="build/shots-$L"; rm -rf "$D"; mkdir -p "$D"
-  EXTRA=(); [ "$L" = qps ] && EXTRA=(ZAN_LANG_DIR=/tmp/svv-qps)
+  EXTRA=(SVV_TOUR_SHORT=1); [ "$L" = qps ] && EXTRA=(SVV_TOUR_SHORT=1 ZAN_LANG_DIR=/tmp/svv-qps)
   out=$(env "${EXTRA[@]}" ZAN_LANG="$L" SVV_GL=0 SVV_OFFSCREEN=1280x720 SVV_SAVE_DIR="$D" SVV_MUTE=1 SVV_TOUR="$PWD/$D" SVV_TOUR_SHORT=1 timeout 300 ./build/survivors 2>&1 | grep -E "^loc-missing")
   n=$(ls "$D"/*.bmp 2>/dev/null | wc -l | tr -d ' ')
   for f in "$D"/*.bmp; do sips -s format png "$f" --out "${f%.bmp}.png" >/dev/null 2>&1 && rm "$f"; done

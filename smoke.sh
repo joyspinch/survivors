@@ -5,6 +5,10 @@ set -uo pipefail
 cd "$(dirname "$0")"
 ZAN_HOME="${ZAN_HOME:-$HOME/Desktop/zan-lang}"
 COMMON="${COMMON:-../common}"
+# 与 build.sh 相同：新 zanc 的 ZAN_LIB_PATH 替换默认库目录，GUI 测试程序要带上 $ZAN_HOME/build
+if [ "$(uname)" = Darwin ] && [ -z "${ZAN_LIB_PATH:-}" ] && command -v xcrun >/dev/null; then
+  export ZAN_LIB_PATH="$ZAN_HOME/build:$(xcrun --show-sdk-path)/usr/lib"
+fi
 FILTER='debug info with an invalid version|duplicate libraries|nounwind|^Optimization report|^  (Escape|ARC|DCE|Devirt):|ZANPKG_MISSING'
 mkdir -p build
 "$ZAN_HOME/build/zanc" tests/smoke.zan src/game --auto-stdlib --package-project "$ZAN_HOME" -o build/smoke 2>&1 | grep -v -E "$FILTER" || true
@@ -13,6 +17,10 @@ mkdir -p build
 "$ZAN_HOME/build/zanc" tests/headless.zan src/game src/view "$COMMON/platform/src" "$COMMON/steam/src" "$COMMON/input/src" --auto-stdlib --package-project "$ZAN_HOME" -o build/headless 2>&1 | grep -v -E "$FILTER" || true
 ./build.sh >/dev/null || { echo "build failed"; exit 1; }
 rc=0
+# 本地化：语言包一致性（缺键/多余键/占位符/空译文/残留汉字）+ 位图字库覆盖全部语言
+python3 -I "$COMMON/platform/tools/loc.py" check lang --langs all --quiet | tail -1 || true
+python3 -I "$COMMON/platform/tools/loc.py" check lang --langs all --quiet >/dev/null || { echo "loc check FAIL"; rc=1; }
+python3 -I "$COMMON/platform/tools/loc.py" fonts --atlas fonts/atlas-charset.txt lang/*.json >/dev/null || { echo "loc fonts FAIL（先跑 python3 scripts/gen_charset.py）"; rc=1; }
 ./build/smoke | tee build/smoke-logic.log | tail -8
 grep -q "SMOKE LOGIC PASS" build/smoke-logic.log || rc=1
 ./build/savetest | tail -1 | tee build/savetest.log
@@ -34,6 +42,8 @@ if [ -f "$FAKE" ]; then
   out=$(ZAN_STEAM_LIB="$FAKE" SVV_STEAMTEST=1 SVV_AUTO=2 SVV_OFFSCREEN=1280x720 SVV_MUTE=1 SVV_SAVE_DIR="$TMP/st" timeout 90 ./build/survivors 2>&1 | grep -E "STEAMTEST")
   echo "steam(fake): $out"; echo "$out" | grep -q "STEAMTEST PASS" || rc=1
 else echo "steam(fake): 跳过（无假库）"; fi
+# 逐语言短巡演（缺键报告必须为空、无缺字形）：较慢，SMOKE_LANGS=1 时才跑
+if [ "${SMOKE_LANGS:-0}" = "1" ]; then scripts/tour_lang.sh || rc=1; fi
 rm -rf "$TMP"
 [ $rc -eq 0 ] && echo "ALL SMOKE PASS" || echo "SMOKE FAILED"
 exit $rc

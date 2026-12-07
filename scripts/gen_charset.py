@@ -15,8 +15,9 @@ for dp, _, fs in os.walk(root):
                 if ord(ch) > 127:
                     chars.add(ch)
 # 手柄按钮提示（common/input 的 Glyph 标签，如 × ○ □ △ ↑ ↓ − ）
-glyph = os.path.join(root, '..', '..', 'common', 'input', 'src', 'Glyph.zan')
-if os.path.exists(glyph):
+for glyph in [os.path.join(root, '..', '..', 'common', 'input', 'src', 'Glyph.zan'),
+              os.path.join(root, '..', '..', 'common', 'platform', 'src', 'Loc.zan')]:   # Loc.NativeName：设置里的语言名
+  if os.path.exists(glyph):
     for lit in re.findall(r'"((?:[^"\\\n]|\\.)*)"', open(glyph, encoding='utf-8').read()):
         chars.update(ch for ch in lit if ord(ch) > 127)
 # 全部语言包（10 种语言：假名、谚文、西里尔、拉丁重音…）

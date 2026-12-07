@@ -131,6 +131,8 @@
 
 **负载敏感性**：同一台机器在其他进程满载（load average ≈ 31，多个编译器并行）时复测，GL 窗口 60fps 稳定档降到 **6 000 实体**（8 000 → 54fps，12 000 → 34fps；逻辑+提交仍只有 2.3ms，瓶颈在 GPU/合成器争用），见 `bench/bench-gl-window-under-load.txt`。对外承诺按保守值：**中端机 60fps ≥ 6 000 同屏实体**。
 
+**2026-12-07 复测说明**：本机锁屏时窗口 GL 基准不推进（10fps，GuiHost 视为不可见），CPU 离屏 1 000 实体 60–90ms——旧提交 75729f2 用同一工具链复测同样变慢，属环境/运行时变化（锁屏节流或新 zan_gui），与多语言无关，待解锁后复测（`bench/bench-cpu-offscreen-v5.txt`）。
+
 **接入公共层后复测（2026-11-27 晚，load≈4）**：GL 窗口 6 000 实体稳定 60fps（p95 17.1ms）；8 000 档均值被一次长卡顿拉到 60ms，但 p95 仅 18.6ms；12 000 档 52.6fps。CPU 离屏 1 000 实体 12.5ms（80fps）/ 2 000 实体 35fps。结论不变，见 `bench/*-v4.txt`。（复测时修掉一个基准自身的 bug：画质上限会让基准补粒子的循环卡死。）
 
 2560×1440（Retina 全屏量级，离屏）：CPU 软光栅 500 实体即 10.4ms、1 000 实体 23ms（43fps）——**CPU 档在高分屏上只能撑 ~600 实体**；GL 档 CPU 侧提交成本约 0.9µs/实体（16 000 实体 14.5ms 提交），GPU 侧须以窗口实测为准。
@@ -259,12 +261,23 @@ SVV_AUTO=4 ./build/survivors        # 挂机演示（4 倍速）
 | 11 | 手柄：Full Controller Support（全部界面焦点导航 + 按钮提示） | ✅ 代码完成、虚拟手柄已测；⚠ 真手柄未测 |
 | 12 | 设置菜单（显示/音量/改键/语言/画质） | ✅ |
 | 13 | 存档安全（原子写、备份、迁移） | ✅ |
-| 14 | 本地化：英文全文（法器/妖物/角色/描述）、繁中 | ⚠ 仅菜单/设置 |
-| 15 | 字体授权：当前文字是运行时用系统字体烘焙的位图字——**发行前必须换成 OFL 字体**（`common/platform/tools/bake_cjk_font_ofl.py`，需提供 Noto Sans SC / 思源黑体静态字重 + OFL.txt） | ❌ 需用户提供字体文件 |
+| 14 | 本地化：10 种语言（zh-Hans 源 + zh-Hant/en/ja/ko/ru/de/fr/es/pt-BR），每种 314 条，全部文案含法器/妖物/角色/成就/天赋 | ✅ 已接入；`loc check` 错误 0；10 语言 + qps 巡演缺键 0、缺字 0；⚠ **全部为 AI 翻译，须母语审校**（见 `lang/GLOSSARY.md`） |
+| 15 | 字体授权：当前文字是运行时用**本机系统字体**烘焙的位图字（含假名、谚文、西里尔、拉丁重音），图集 2048×1536 → **2048×3200**（608 → 1402 字形 × 常规/粗体，RGBA 约 12 → 25 MB）——**发行前必须改为从 OFL 字体烘焙**（`common/platform/tools/bake_cjk_font_ofl.py`，需提供 Noto Sans SC / 思源黑体静态字重 + OFL.txt） | ❌ 需用户提供字体文件 |
 | 16 | 第三方许可清单（`tools/release/third-party-licenses.py`） | ❌ 未跑 |
 | 17 | 内容量：EA 目标 3 地图 / 8 角色 / 40 法器形态（第 11 节） | ❌ 当前 1/4/25 |
 | 18 | 平衡与手感：人工试玩、角色间胜率差（第 10 节） | ⚠ 只有机器人数据 |
 | 19 | 测试：`./smoke.sh` 全绿（逻辑、存档、成就、无窗口手柄、CPU/GL 离屏渲染、假 Steam） | ✅ |
+
+## 17. 多语言
+
+- **语言**：zh-Hans（源）、zh-Hant、en、ja、ko、ru、de、fr、es、pt-BR，各 314 条（`lang/*.json`，`--embed lang=lang` 内嵌）。首次启动按系统语言选择，设置里可切换（语言名始终用母语）。
+- **文案来源**：界面用 `Tx.T / Loc.FOr`（`loc.py extract --calls Loc.TOr,Loc.T,Loc.F,Loc.FOr,Tx.T,Lx.T,Lx.F --write-pack` 合并进底本）；数据表（法器、心法、妖物、角色、五行、天赋、成就、按键名）用动态键，由 `scripts/lang_sync.py` 从 `tests/langkeys.zan` 的输出补齐 `zh-Hans.json`；逻辑层（`src/game`）不依赖 Platform，经 `Lx` 钩子取译文，仿真不受影响。拼接句一律改为模板（升级描述的短语清单用 `list.sep` 连接）。
+- **美术元素不翻译**：法器/心法图标字、天罡印"敕/镇"、标题朱印"问"、五行圆章字（见 GLOSSARY）。
+- **排版**：所有界面文字走 `Platform.TextFit`（`G.FitC/FitL/FitR/Box/FitShadowC`：换行 → 缩字号 → 截断加 …）。
+- **字体图集**：`scripts/gen_charset.py` 扫描源码字面量 + 全部语言包 + 手柄按钮字 + 语言母语名 + 伪本地化字母 → `src/view/Charset.zan` 与 `fonts/atlas-charset.txt`（`loc.py fonts --atlas` 用）。运行时 `Font.Build` 按需长高并逐字检测空白字形（系统字体回退失败）。**发行版必须改为从 OFL 字体（Noto Sans CJK / 思源黑体，覆盖中日韩 + 西里尔 + 拉丁）烘焙，用户尚未提供字体文件。**
+- **伪本地化**：`scripts/tour_lang.sh qps` 修了 9 处问题（标题溢出/与副标题重叠、朱印压字、天赋名压进度条、灵根说明过小、成就名与描述单行过挤、结算法器名过窄、按键名漏抽 11 个 `key.*`、语言母语名与 qps 字母缺字形 2 类）。
+- **仍偏挤（已缩字号但可读性一般）**：成就页长描述（fr/es/pt-BR/ru 降到 10–11 号）、洞府天赋描述（"升级时可刷新 +1" 等长句）、赤霄（锁定）角色卡描述被截断、设置页"垂直同步（由驱动控制）"标签。
+- **检查**：`smoke.sh` 跑 `loc.py check lang --langs all` 与 `loc.py fonts --atlas`；`SMOKE_LANGS=1 ./smoke.sh` 额外逐语言巡演（每种语言缺键报告须为空、缺字形 0）。
 
 ## 16. 最大风险与下一步
 

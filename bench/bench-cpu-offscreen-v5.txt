@@ -1,0 +1,4 @@
+BENCH backend=cpu offscreen canvas=1280x720 label=cpu-offscreen-v5
+  total=500 (敌 125 / 弹 73 / 粒子 295)  逻辑 0.1ms  渲染提交 15.5ms  整帧工作 avg 16.5ms p95 22.2ms  ≈60.6fps
+  total=1000 (敌 250 / 弹 149 / 粒子 577)  逻辑 0.3ms  渲染提交 89.4ms  整帧工作 avg 91.4ms p95 146.1ms  ≈10.9fps
+  total=2000 (敌 500 / 弹 294 / 粒子 1156)  逻辑 0.8ms  渲染提交 269ms  整帧工作 avg 273.4ms p95 323.4ms  ≈3.7fps
