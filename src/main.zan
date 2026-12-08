@@ -14,10 +14,10 @@ public delegate void SvvPushOverlayFn(int active);
 public delegate nint SvvTraceFn();
 public delegate void SvvVoidFn();
 
+// 2026-12 新引擎删除了原生 zan_gui 驱动和窗口截图接口，这里保留为空操作。
+// 发行冒烟改用 tools/release 的外部窗口截图（screencapture）验证画面。
 public class Snap {
-    [DllImport("zan_gui")]
-    static extern void zan_gui_window_snapshot(nint hwnd, string path);
-    public static void Window(string path) { zan_gui_window_snapshot(0, path); }
+    public static void Window(string path) { }
 }
 
 // 同屏实体上限基准：在真实窗口、真实渲染/逻辑路径下逐级加压（敌人 25% / 弹幕 15% / 粒子 60%），
