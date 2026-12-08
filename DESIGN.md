@@ -235,7 +235,7 @@ SVV_AUTO=4 ./build/survivors        # 挂机演示（4 倍速）
 | 成就 | 29 个（`src/view/Achievements.zan`），本地 `Meta.ach` + `AchievementMap` → Steam API 名 `ACH_*`；启动时 `SyncFrom` 补推 | **已测**（`tests/ach.zan` 10 项；假 steam_api 端到端：API 名确实下发到 `SetAchievement`） |
 | Steam 生命周期 | `Steam.Init(0)`（AppID 待申请）/ 每帧 `Pump` / `QuitRequested` 存档退出 / `Shutdown`；Overlay 打开 → 对局自动暂停 | **已测（假库）**；真 Steam 客户端**未测** |
 | 手柄 | `common/input`：左摇杆（径向死区 0.2，保留模拟量可慢走）+ 十字键移动；Start 暂停；X 刷新升级；全部界面（按钮、角色卡、升级卡、设置项）接 `FocusNav`；换屏自动聚焦首个控件；底部按布局显示按钮提示（A/B 或 ×/○） | **已测（虚拟手柄）**：`tests/headless.zan` 无窗口跑 菜单→选角→摇杆移动（含死区）→升级三选一→暂停/继续→进设置改一项；**真手柄未测**（本机无手柄） |
-| 打包 | `./package.sh` → `tools/release/package-mac.sh --native-link`（.app / zip / dmg，ad-hoc 签名，`--smoke 8`） | **已测**：本机链接 .app GL 渲染正常（窗口截图核对：升级卡、文字、成就提示均正确）。**交叉目标 .app（默认 universal 路径）能启动、能过 --smoke，但 GuiHost 始终判窗口不可见，Render 从不调用 → 画面空白**（arm64 与 Rosetta x64 都如此） |
+| 打包 | `./package.sh` → `tools/release/package-mac.sh`（默认交叉目标 arm64，.app / zip / dmg，`--smoke-strict`） | ✅ 2026-12-07 新引擎实测：arm64 .app 4.4M / zip 1.7M / dmg 1.8M，`--smoke-strict` 窗口截图 3/3 非空白，并人工看过主菜单截图；⚠ x86_64 切片在新引擎下白屏（zan-lang 问题，见 tools/release README 已知问题 4），暂只出 arm64；⚠ Developer ID 签名 + 公证需要开发者账号。旧引擎时期交叉目标白屏的问题已随驱动删除消失，不再需要 `--native-link` |
 
 公共层发现的问题（已在本项目绕行，需各模块维护方处理）：
 - `FocusNav.Reset()` 不清当帧的 confirm/back：同一帧换屏后，后续登记的控件拿到下标 0 会被连锁"激活"（菜单一按 A 会一路跳到最后一个按钮的界面）。绕行：`Game.navFrozen` 冻结到下一帧。
@@ -254,7 +254,7 @@ SVV_AUTO=4 ./build/survivors        # 挂机演示（4 倍速）
 | 4 | Steam Auto-Cloud：`saves/` 目录（macOS `~/Library/Application Support/Yaochao/saves`，Windows `%APPDATA%/ZanGames/Yaochao/saves`） | ❌ 待后台配置；存档已在 AppPaths 下 |
 | 5 | `libsteam_api.dylib/.dll/.so` 随包（`package-mac.sh --steam-sdk`） | ❌ 待 SDK |
 | 6 | 真 Steam 客户端验证：Init/成就弹窗/Overlay 注入（macOS GL 路径）/QuitRequested | ❌ 未测（只测了假库） |
-| 7 | macOS 包：.app/zip/dmg + 冒烟 | ✅ 本机链接 arm64；⚠ universal（交叉目标）不渲染，等 tools/release 修 |
+| 7 | macOS 包：.app/zip/dmg + 冒烟 | ✅ 新引擎 arm64，窗口截图验证；⚠ universal 待 zan-lang 修 x86_64 上屏 |
 | 8 | Developer ID 签名 + 公证（hardened runtime 下 Overlay 需要的 entitlement 待实测） | ❌ 需用户开发者账号 |
 | 9 | Windows 构建（win-x64 交叉编译目前在引擎内部报错）+ DirectX/GL present 路径与 Overlay | ❌ 阻塞于引擎 |
 | 10 | Linux / Steam Deck 构建与 Deck Verified（手柄全程可玩 ✅，1280×800 布局、屏幕键盘不需要） | ❌ 未构建 |
