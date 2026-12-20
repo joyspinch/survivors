@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Gui;
-using Game.Graphics;
-using Game.Kit;
+using Zan.Gui;
+using Zan.Game.Graphics;
+using Zan.Game.Kit;
 
 namespace Svv;
 

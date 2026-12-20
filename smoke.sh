@@ -3,7 +3,10 @@
 # 用法：./smoke.sh            退出码 0 = 全部通过
 set -uo pipefail
 cd "$(dirname "$0")"
-ZAN_HOME="${ZAN_HOME:-$HOME/Desktop/zan-lang}"
+ZAN_HOME="${ZAN_HOME:-$(cd "$(dirname "$0")" && while [ "$PWD" != "/" ] && [ ! -d "$PWD/zan-lang" ]; do cd ..; done; [ -d "$PWD/zan-lang" ] && echo "$PWD/zan-lang" || echo "$HOME/Desktop/zan-lang")}"
+ZAN_PACKAGES_DIR="${ZAN_PACKAGES_DIR:-$(dirname "$ZAN_HOME")/zan-packages-split}"
+ZAN_PKG_ARGS=()
+[ -d "$ZAN_PACKAGES_DIR" ] && ZAN_PKG_ARGS=(--pkg-dir "$ZAN_PACKAGES_DIR")
 COMMON="${COMMON:-../common}"
 # 与 build.sh 相同：新 zanc 的 ZAN_LIB_PATH 替换默认库目录，GUI 测试程序要带上 $ZAN_HOME/build
 if [ "$(uname)" = Darwin ] && [ -z "${ZAN_LIB_PATH:-}" ] && command -v xcrun >/dev/null; then
@@ -11,10 +14,11 @@ if [ "$(uname)" = Darwin ] && [ -z "${ZAN_LIB_PATH:-}" ] && command -v xcrun >/d
 fi
 FILTER='debug info with an invalid version|duplicate libraries|nounwind|^Optimization report|^  (Escape|ARC|DCE|Devirt):|ZANPKG_MISSING'
 mkdir -p build
-"$ZAN_HOME/build/zanc" tests/smoke.zan src/game --auto-stdlib --package-project "$ZAN_HOME" -o build/smoke 2>&1 | grep -v -E "$FILTER" || true
-"$ZAN_HOME/build/zanc" tests/save.zan src/game src/view/Profile.zan "$COMMON/platform/src" --auto-stdlib --package-project "$ZAN_HOME" -o build/savetest 2>&1 | grep -v -E "$FILTER" || true
-"$ZAN_HOME/build/zanc" tests/ach.zan src/game src/view/Achievements.zan "$COMMON/steam/src" --auto-stdlib --package-project "$ZAN_HOME" -o build/achtest 2>&1 | grep -v -E "$FILTER" || true
-"$ZAN_HOME/build/zanc" tests/headless.zan src/game src/view "$COMMON/platform/src" "$COMMON/steam/src" "$COMMON/input/src" --auto-stdlib --package-project "$ZAN_HOME" -o build/headless 2>&1 | grep -v -E "$FILTER" || true
+rm -f build/smoke build/savetest build/achtest build/headless
+"$ZAN_HOME/build/zanc" tests/smoke.zan src/game --auto-stdlib --package-project "$ZAN_HOME" "${ZAN_PKG_ARGS[@]}" -o build/smoke 2>&1 | grep -v -E "$FILTER" || true
+"$ZAN_HOME/build/zanc" tests/save.zan src/game src/view/Profile.zan "$COMMON/platform/src" --auto-stdlib --package-project "$ZAN_HOME" "${ZAN_PKG_ARGS[@]}" -o build/savetest 2>&1 | grep -v -E "$FILTER" || true
+"$ZAN_HOME/build/zanc" tests/ach.zan src/game src/view/Achievements.zan src/view/Tx.zan "$COMMON/platform/src" "$COMMON/steam/src" --auto-stdlib --package-project "$ZAN_HOME" "${ZAN_PKG_ARGS[@]}" -o build/achtest 2>&1 | grep -v -E "$FILTER" || true
+"$ZAN_HOME/build/zanc" tests/headless.zan src/game src/view "$COMMON/platform/src" "$COMMON/steam/src" "$COMMON/input/src" --auto-stdlib --package-project "$ZAN_HOME" "${ZAN_PKG_ARGS[@]}" -o build/headless 2>&1 | grep -v -E "$FILTER" || true
 ./build.sh >/dev/null || { echo "build failed"; exit 1; }
 rc=0
 # 本地化：语言包一致性（缺键/多余键/占位符/空译文/残留汉字）+ 位图字库覆盖全部语言

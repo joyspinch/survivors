@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
-using Gui;
-using Game.Graphics;
+using Zan.Gui;
+using Zan.Game.Graphics;
+using Zan.Gui.Graphics;
 
 namespace Svv;
 
@@ -66,7 +67,7 @@ public class Font {
             }
         }
         // 缺字检测：常规体每个非空白字的格子里必须有像素（系统字体回退失败时整格透明）
-        nint px = Gui.GuiRuntime.GetPixels(c.SurfaceId());   // 2026-12 新引擎：原 zan_gui_get_pixels
+        nint px = Zan.Gui.Graphics.GuiRuntime.GetPixels(c.SurfaceId());   // 2026-12 新引擎：原 zan_gui_get_pixels
         if (px != 0) {
             Span<int> pix = new Span<int>(px, Font.AW * Font.atlasH);
             for (int i = 0; i < Font.n; i++) {
