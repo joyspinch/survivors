@@ -234,7 +234,7 @@ SVV_AUTO=4 ./build/survivors        # 挂机演示（4 倍速）
 | 本地化 | `Platform.Loc`：源语言简体中文写在代码里，英文包内嵌后写到 `AppPaths.Cache()/lang` | 菜单/设置/暂停/提示**已有英文**；法器/妖物/角色名与描述**未翻译** |
 | 成就 | 29 个（`src/view/Achievements.zan`），本地 `Meta.ach` + `AchievementMap` → Steam API 名 `ACH_*`；启动时 `SyncFrom` 补推 | **已测**（`tests/ach.zan` 10 项；假 steam_api 端到端：API 名确实下发到 `SetAchievement`） |
 | Steam 生命周期 | `Steam.Init(0)`（AppID 待申请）/ 每帧 `Pump` / `QuitRequested` 存档退出 / `Shutdown`；Overlay 打开 → 对局自动暂停 | **已测（假库）**；真 Steam 客户端**未测** |
-| 手柄 | `common/input`：左摇杆（径向死区 0.2，保留模拟量可慢走）+ 十字键移动；Start 暂停；X 刷新升级；全部界面（按钮、角色卡、升级卡、设置项）接 `FocusNav`；换屏自动聚焦首个控件；底部按布局显示按钮提示（A/B 或 ×/○） | **已测（虚拟手柄）**：`tests/headless.zan` 无窗口跑 菜单→选角→摇杆移动（含死区）→升级三选一→暂停/继续→进设置改一项；**真手柄未测**（本机无手柄） |
+| 手柄 | `Zan.Gamepad`：左摇杆（径向死区 0.2，保留模拟量可慢走）+ 十字键移动；Start 暂停；X 刷新升级；全部界面（按钮、角色卡、升级卡、设置项）接 `FocusNav`；换屏自动聚焦首个控件；底部按布局显示按钮提示（A/B 或 ×/○） | **已测（虚拟手柄）**：`tests/headless.zan` 无窗口跑 菜单→选角→摇杆移动（含死区）→升级三选一→暂停/继续→进设置改一项；**真手柄未测**（本机无手柄） |
 | 打包 | `./package.sh` → `tools/release/package-mac.sh`（默认交叉目标 arm64，.app / zip / dmg，`--smoke-strict`） | ✅ 2026-12-07 新引擎实测：arm64 .app 4.4M / zip 1.7M / dmg 1.8M，`--smoke-strict` 窗口截图 3/3 非空白，并人工看过主菜单截图；⚠ x86_64 切片在新引擎下白屏（zan-lang 问题，见 tools/release README 已知问题 4），暂只出 arm64；⚠ Developer ID 签名 + 公证需要开发者账号。旧引擎时期交叉目标白屏的问题已随驱动删除消失，不再需要 `--native-link` |
 
 公共层发现的问题（已在本项目绕行，需各模块维护方处理）：

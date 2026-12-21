@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using Zan.Gui;
 using Platform;
-using Pad;
+using Zan.Gamepad;
 using Svv;
 
 // 完全无窗口的界面级测试（不经 GuiHost：锁屏/无显示器的机器上 GuiHost 会卡在 WaitEvent）。
@@ -10,12 +10,12 @@ using Svv;
 //   菜单 → 选角 → 左摇杆移动 → 升级三选一 → Start 暂停 → B 继续 → 设置页焦点导航改一项。
 // 用法：build/headless [gl]   （参数 gl = 先 SetBackend(1)）
 public class Headless {
-    static VirtualBackend vb;
+    static VirtualGamepad vb;
     static Game g;
     static Canvas off;
     static int frame;
     static void Frame(double dt) {
-        Pads.Update(dt);
+        Gamepad.Update(dt);
         g.Update(dt);
         off.Clear(unchecked((int)0xFF000000));
         G.BeginOff(off, 1280, 720, 1.0);
@@ -42,33 +42,33 @@ public class Headless {
         Game.DefaultBindings(st);
         st.Load();
         Loc.InitGame(st);
-        Lx.tr = (string k, string z) => Loc.TOr(k, z);   // 逻辑层文案（法器/妖物/横幅…）也走语言包
-        vb = new VirtualBackend();
-        Pads.Init(vb);
-        vb.Connect(0, Layout.Xbox, "Virtual Xbox");
+        Lx.tr = (string k, string z) => Loc.TOr(k, z);
+        vb = new VirtualGamepad();
+        Gamepad.Init(vb);
+        vb.Connect(0, GamepadLayout.Xbox, "Virtual Xbox");
         off = new Canvas(1280, 720);
         g = new Game();
         g.InitSettings(null, st);
         Run(10);
-        Console.WriteLine("  pad connected=" + (Pads.Any().connected ? "1" : "0") + " count=" + Convert.ToString(Pads.Count()) + " navItems=" + Convert.ToString(g.nav.Count()));
-        Tap(Btn.South);                      // 第一次：只亮出焦点
+        Console.WriteLine("  pad connected=" + (Gamepad.Connected ? "1" : "0") + " count=" + Convert.ToString(Gamepad.Count) + " navItems=" + Convert.ToString(g.nav.Count()));
+        Tap(GamepadButton.South);                      // 第一次：只亮出焦点
         Console.WriteLine("  after tap1 focus=" + Convert.ToString(g.nav.focus) + " visible=" + (g.nav.visible ? "1" : "0"));
-        vb.Press(0, Btn.South); Pads.Update(1.0 / 60);
-        Console.WriteLine("  tap2 pressed=" + (Pads.Any().Pressed(Btn.South) ? "1" : "0") + " confirmBtn=" + Convert.ToString(Pads.ConfirmButton()));
+        vb.Press(0, GamepadButton.South); Gamepad.Update(1.0 / 60);
+        Console.WriteLine("  tap2 pressed=" + (Gamepad.Pressed(GamepadButton.South) ? "1" : "0") + " confirmBtn=" + Convert.ToString(Gamepad.ConfirmButton));
         g.Update(1.0 / 60); off.Clear(0); G.BeginOff(off, 1280, 720, 1.0); g.Draw(off, 0);
         Console.WriteLine("  tap2 state=" + Convert.ToString(g.state) + " focus=" + Convert.ToString(g.nav.focus));
-        vb.Release(0, Btn.South); Frame(1.0 / 60);
+        vb.Release(0, GamepadButton.South); Frame(1.0 / 60);
         Check(g.state == Game.SSelect, "A 键 → 选角");
-        Tap(Btn.South);                      // 第一个角色
+        Tap(GamepadButton.South);                      // 第一个角色
         Check(g.state == Game.SPlay && g.world != null, "A 键 → 开局");
         double x0 = g.world.px;
-        vb.SetAxis(0, Axis.LX, 0.9);
+        vb.SetAxis(0, GamepadAxis.LX, 0.9);
         Run(60);
-        vb.SetAxis(0, Axis.LX, 0.1);         // 死区内：不应移动
+        vb.SetAxis(0, GamepadAxis.LX, 0.1);         // 死区内：不应移动
         Run(2);
         double x1 = g.world.px;
         Run(30);
-        vb.SetAxis(0, Axis.LX, 0.0);
+        vb.SetAxis(0, GamepadAxis.LX, 0.0);
         Check(x1 - x0 > 80, "左摇杆移动 dx=" + Convert.ToString((int)(x1 - x0)));
         Check(Math.Abs(g.world.px - x1) < 1, "摇杆死区内不移动");
         g.speed = 6;
@@ -77,37 +77,36 @@ public class Headless {
         Check(g.state == Game.SLevel, "到达升级三选一");
         int before = Headless.Sig(g.world);
         Run(20);
-        Console.WriteLine("  level: focus=" + Convert.ToString(g.nav.focus) + " visible=" + (g.nav.visible ? "1" : "0") + " items=" + Convert.ToString(g.nav.Count()) + " usingPad=" + (Pads.UsingPad() ? "1" : "0") + " st=" + Convert.ToString(g.stateTime));
-        Tap(Btn.South);
+        Console.WriteLine("  level: focus=" + Convert.ToString(g.nav.focus) + " visible=" + (g.nav.visible ? "1" : "0") + " items=" + Convert.ToString(g.nav.Count()) + " usingPad=" + (Gamepad.UsingPad ? "1" : "0") + " st=" + Convert.ToString(g.stateTime));
+        Tap(GamepadButton.South);
         Console.WriteLine("  after: state=" + Convert.ToString(g.state) + " focus=" + Convert.ToString(g.nav.focus));
         Check(g.state != Game.SLevel && Headless.Sig(g.world) != before, "A 键选中第 1 张卡并生效");
         Run(5);
-        Tap(Btn.Start);
+        Tap(GamepadButton.Start);
         Check(g.state == Game.SPause, "Start → 暂停");
         Run(15);
-        Tap(Btn.East);
+        Tap(GamepadButton.East);
         Check(g.state == Game.SPlay, "B → 继续");
-        Tap(Btn.Start); Run(10);
-        // 暂停菜单：继续 / 放弃 / 设置 → 下移两格进设置
-        vb.Press(0, Btn.Down); Run(2); vb.Release(0, Btn.Down); Run(2);
-        vb.Press(0, Btn.Down); Run(2); vb.Release(0, Btn.Down); Run(2);
-        Tap(Btn.South);
+        Tap(GamepadButton.Start); Run(10);
+        vb.Press(0, GamepadButton.Down); Run(2); vb.Release(0, GamepadButton.Down); Run(2);
+        vb.Press(0, GamepadButton.Down); Run(2); vb.Release(0, GamepadButton.Down); Run(2);
+        Tap(GamepadButton.South);
         Check(g.state == Game.SSettings, "十字键导航到「设置」并进入");
         Run(3);
         string before2 = st.ToJson();
         double[] r0 = new double[4]; g.nav.FocusRect(r0);
         Console.WriteLine("  settings focus=" + Convert.ToString(g.nav.focus) + " at " + Convert.ToString((int)r0[0]) + "," + Convert.ToString((int)r0[1]));
-        // 焦点：显示模式 < 为第 0 个；导航到右侧"总音量 <"：右移一次后按确认
-        vb.Press(0, Btn.Right); Run(2); vb.Release(0, Btn.Right); Run(2);
-        vb.Press(0, Btn.Right); Run(2); vb.Release(0, Btn.Right); Run(2);
+        vb.Press(0, GamepadButton.Right); Run(2); vb.Release(0, GamepadButton.Right); Run(2);
+        vb.Press(0, GamepadButton.Right); Run(2); vb.Release(0, GamepadButton.Right); Run(2);
         double[] r1 = new double[4]; g.nav.FocusRect(r1);
         Console.WriteLine("  moved focus=" + Convert.ToString(g.nav.focus) + " at " + Convert.ToString((int)r1[0]) + "," + Convert.ToString((int)r1[1]));
-        Tap(Btn.South);
+        Tap(GamepadButton.South);
         Run(2);
         Check(st.ToJson() != before2, "设置页用手柄改了一项（master=" + Convert.ToString(st.master) + "）");
-        Tap(Btn.East);
+        Tap(GamepadButton.East);
         Check(g.state == Game.SPause, "B 从设置返回暂停");
         Check(Font.missing == 0, "无缺字");
+        Gamepad.Shutdown();
         Console.WriteLine(fails == 0 ? "HEADLESS PASS" : "HEADLESS FAIL x" + Convert.ToString(fails));
     }
     static int Sig(World w) {

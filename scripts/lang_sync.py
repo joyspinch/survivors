@@ -5,8 +5,9 @@ import json, os, re, subprocess, sys
 here = os.path.dirname(os.path.abspath(__file__)); root = os.path.dirname(here)
 os.chdir(root)
 zan = os.environ.get("ZAN_HOME", os.path.expanduser("~/Desktop/zan-lang"))
+pkgs = os.environ.get("ZAN_PACKAGES_DIR", os.path.join(os.path.dirname(zan), "zan-packages-split"))
 subprocess.run([f"{zan}/build/zanc", "tests/langkeys.zan", "src/game", "src/view/Achievements.zan", "src/view/Tx.zan",
-                "../common/steam/src", "../common/platform/src", "--auto-stdlib", "--package-project", zan, "-o", "build/langkeys"],
+                "../common/platform/src", "--auto-stdlib", "--package-project", zan, "--pkg-dir", pkgs, "-o", "build/langkeys"],
                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 pack_path = "lang/zh-Hans.json"
 pack = json.load(open(pack_path, encoding="utf-8")) if os.path.exists(pack_path) else {}

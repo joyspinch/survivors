@@ -14,8 +14,8 @@ for dp, _, fs in os.walk(root):
             for ch in lit:
                 if ord(ch) > 127:
                     chars.add(ch)
-# 手柄按钮提示（common/input 的 Glyph 标签，如 × ○ □ △ ↑ ↓ − ）
-for glyph in [os.path.join(root, '..', '..', 'common', 'input', 'src', 'Glyph.zan'),
+# 手柄按钮提示（Zan.Gamepad 的 GamepadGlyph 标签，如 × ○ □ △ ↑ ↓ − ）
+for glyph in [os.path.join(root, '..', '..', '..', 'zan-packages-split', 'zan-gamepad', 'src', 'Zan', 'Gamepad', 'GamepadGlyph.zan'),
               os.path.join(root, '..', '..', 'common', 'platform', 'src', 'Loc.zan')]:   # Loc.NativeName：设置里的语言名
   if os.path.exists(glyph):
     for lit in re.findall(r'"((?:[^"\\\n]|\\.)*)"', open(glyph, encoding='utf-8').read()):

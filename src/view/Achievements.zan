@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using Steam;
+using Zan.Sdk.Steam;
 
 namespace Svv;
 
-// 成就：本地存在 Meta.ach（int[]，1 = 已得），同时经 common/steam 的 AchievementMap 推给 Steam。
+// 成就：本地存在 Meta.ach（int[]，1 = 已得），同时经 Zan.Sdk.Steam 的 AchievementMap 推给 Steam。
 // Steam 不可用时（无库/未开客户端）只记本地，不影响游戏。Steam 后台需按 SteamName 列表建同名成就。
 public class Achievements {
     public const int Count = 29;
