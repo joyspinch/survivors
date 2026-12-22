@@ -55,7 +55,12 @@ public class Render {
     public double SX(double x) { return this.cx0 + x * this.k; }
     public double SY(double y) { return this.cy0 + y * this.k; }
 
+    public void Dispose() {
+        if (this.sb != null) { this.sb.Dispose(); this.sb = null; }
+    }
+
     public void Draw(Canvas c, World w, double dt) {
+        if (this.sb == null) { return; }
         this.anim += dt;
         this.k = G.k;
         double sx = 0; double sy = 0;

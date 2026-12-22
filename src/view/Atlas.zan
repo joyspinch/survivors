@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Zan.Gui;
+using Zan.Drawing.Imaging;
 using Zan.Game.Graphics;
 
 namespace Svv;
@@ -81,7 +82,16 @@ public class Atlas {
     }
 
     public static bool Build() {
+        Atlas.Shutdown();
+        Atlas.shelfX = 0;
+        Atlas.shelfY = 0;
+        Atlas.shelfH = 0;
+        Atlas.rx.Clear();
+        Atlas.ry.Clear();
+        Atlas.rw.Clear();
+        Atlas.rh.Clear();
         Atlas.c = new Canvas(Atlas.W, Atlas.H);
+        try {
         Atlas.c.Clear(0);
         int ne = Defs.E.Count;
         Atlas.enemy = new int[ne];
@@ -160,6 +170,15 @@ public class Atlas {
 
         Atlas.handle = Atlas.c.BakeSprite("svv_atlas", 0, 0, Atlas.W, Atlas.H);
         return Atlas.handle > 0;
+        } finally {
+            if (Atlas.c != null) { Atlas.c.Destroy(); Atlas.c = null; }
+        }
+    }
+
+    public static void Shutdown() {
+        if (Atlas.c != null) { Atlas.c.Destroy(); Atlas.c = null; }
+        ImageCodec.Evict("mem:svv_atlas");
+        Atlas.handle = 0;
     }
 
     static int Make(int sz, int what) {

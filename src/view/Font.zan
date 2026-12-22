@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Zan.Gui;
+using Zan.Drawing.Imaging;
 using Zan.Game.Graphics;
 using Zan.Gui.Graphics;
 
@@ -28,6 +29,7 @@ public class Font {
 
 
     public static bool Build() {
+        Font.Shutdown();
         List<string> chars = new List<string>();
         for (int a = 32; a < 127; a++) { chars.Add(Convert.ToString((char)a)); }
         List<string> cj = Txt.Chars(Charset.All);
@@ -57,6 +59,7 @@ public class Font {
         Font.atlasH = ((y + 4 + 63) / 64) * 64;
         // 第二遍：画
         Canvas c = new Canvas(Font.AW, Font.atlasH);
+        try {
         c.Clear(0);
         for (int st = 0; st < 2; st++) {
             int size = Font.BakeSize[st];
@@ -82,9 +85,19 @@ public class Font {
             }
         }
         Font.handle = c.BakeSprite("svv_font", 0, 0, Font.AW, Font.atlasH);
+        } finally {
+            c.Destroy();
+        }
         Font.sb = SpriteBatch.Create(512);
         Font.ready = Font.handle > 0;
         return Font.ready;
+    }
+
+    public static void Shutdown() {
+        if (Font.sb != null) { Font.sb.Dispose(); Font.sb = null; }
+        ImageCodec.Evict("mem:svv_font");
+        Font.handle = 0;
+        Font.ready = false;
     }
 
     public static int CharCount() { return Font.n; }
@@ -107,7 +120,7 @@ public class Font {
 
     // (x, y) = 文字框左上（物理像素），与 Canvas.DrawText 的定位一致
     public static void Draw(Canvas c, double x, double y, string s, int color, double size, bool bold) {
-        if (s == null || s == "" || ((color >> 24) & 255) == 0) { return; }
+        if (!Font.ready || Font.sb == null || s == null || s == "" || ((color >> 24) & 255) == 0) { return; }
         int st = Font.Style(bold);
         double sc = size / Font.BakeSize[st];
         List<string> cs = Txt.Chars(s);

@@ -38,8 +38,7 @@ public class Profile {
         this.path = savePath;
         this.meta = new Meta();
         this.Load(legacy);
-        Profile self = this;
-        this.meta.saver = (Meta m) => { self.Write(); };
+        this.meta.saver = (Meta m) => { Profile.WritePath(savePath, m); };
     }
 
     void Load(List<string> legacy) {
@@ -71,9 +70,13 @@ public class Profile {
         }
     }
 
-    public bool Write() {
-        bool ok = SafeSave.Write(this.path, this.meta.Serialize(), Profile.SaveVersion);
+    static bool WritePath(string path, Meta m) {
+        bool ok = SafeSave.Write(path, m.Serialize(), Profile.SaveVersion);
         if (!ok) { Console.WriteLine("[save] write failed: " + SafeSave.lastError); }
         return ok;
+    }
+
+    public bool Write() {
+        return Profile.WritePath(this.path, this.meta);
     }
 }

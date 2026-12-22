@@ -29,6 +29,7 @@ public class Headless {
 
     public static void Main(string[] args) {
         string dir = Path.Combine(Path.GetTempPath(), "yaochao-headless-" + Convert.ToString(Stopwatch.GetMilliseconds()));
+        try {
         AppPaths.Ensure(dir);
         Environment.SetEnvironmentVariable("SVV_SAVE_DIR", dir);
         Environment.SetEnvironmentVariable("SVV_MUTE", "1");
@@ -106,8 +107,18 @@ public class Headless {
         Tap(GamepadButton.East);
         Check(g.state == Game.SPause, "B 从设置返回暂停");
         Check(Font.missing == 0, "无缺字");
-        Gamepad.Shutdown();
         Console.WriteLine(fails == 0 ? "HEADLESS PASS" : "HEADLESS FAIL x" + Convert.ToString(fails));
+        } finally {
+            if (g != null && g.render != null) { g.render.Dispose(); }
+            if (off != null) { off.Destroy(); off = null; }
+            Font.Shutdown();
+            Atlas.Shutdown();
+            Sound.Shutdown();
+            Gamepad.Shutdown();
+            try {
+                if (Directory.Exists(dir)) { Directory.DeleteRecursive(dir); }
+            } catch (Exception) { }
+        }
     }
     static int Sig(World w) {
         int lv = 0; for (int i = 0; i < w.weapons.Count; i++) { lv += w.weapons[i].lv; }

@@ -135,7 +135,19 @@ public class Loop : IGuiHostLoop {
     int offH;
     double offScale = 1;
 
+    void Cleanup() {
+        if (this.game != null && this.game.render != null) { this.game.render.Dispose(); }
+        if (this.off != null) { this.off.Destroy(); this.off = null; }
+        Font.Shutdown();
+        Atlas.Shutdown();
+        Sound.Shutdown();
+        Gamepad.Shutdown();
+        Steam.Shutdown();
+    }
+
     public void Start(GuiHost host) {
+        bool ready = false;
+        try {
         AppPaths.Init("ZanGames", "Yaochao");
         Sound.Init();
         string os = Environment.GetEnvironmentVariable("SVV_OFFSCREEN");
@@ -214,6 +226,10 @@ public class Loop : IGuiHostLoop {
         this.automation = this.bench != null || this.off != null || this.game.autoPilot;
         // 窗口模式按设置应用（自动化不动窗口）
         if (!this.automation) { this.settings.windowMode = Display.Apply(host, this.settings); }
+        ready = true;
+        } finally {
+            if (!ready) { this.Cleanup(); }
+        }
     }
 
     public void Event(GuiHost host, int kind, int code) {
@@ -491,12 +507,16 @@ public class Loop : IGuiHostLoop {
     }
 
     public void Stop(GuiHost host) {
-        // 本次运行遇到的缺失本地化键（巡演每种语言跑一遍，报告必须为空）
-        string sdir = Environment.GetEnvironmentVariable("SVV_SAVE_DIR");
-        string rep = System.IO.Path.Combine(sdir != null && sdir != "" ? sdir : AppPaths.Logs(), "loc-missing.json");
-        Loc.WriteMissingReport(rep);
-        Console.WriteLine("loc-missing " + Convert.ToString(Loc.Missing().Count) + " lang=" + Loc.Language() + " glyphMissing=" + Convert.ToString(Font.missing) + (Font.missing > 0 ? " [" + Font.missingList + "]" : "") + " -> " + rep);
-        Gamepad.Shutdown(); Steam.Shutdown(); }
+        try {
+            // 本次运行遇到的缺失本地化键（巡演每种语言跑一遍，报告必须为空）
+            string sdir = Environment.GetEnvironmentVariable("SVV_SAVE_DIR");
+            string rep = System.IO.Path.Combine(sdir != null && sdir != "" ? sdir : AppPaths.Logs(), "loc-missing.json");
+            Loc.WriteMissingReport(rep);
+            Console.WriteLine("loc-missing " + Convert.ToString(Loc.Missing().Count) + " lang=" + Loc.Language() + " glyphMissing=" + Convert.ToString(Font.missing) + (Font.missing > 0 ? " [" + Font.missingList + "]" : "") + " -> " + rep);
+        } finally {
+            this.Cleanup();
+        }
+    }
 }
 
 public class App {
